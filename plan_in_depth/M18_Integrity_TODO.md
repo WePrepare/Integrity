@@ -1,0 +1,170 @@
+# M18 — TODO · Integrity, Proctoring & Anti-Impersonation
+
+Task list for taking **M18 — Integrity, Proctoring & Anti-Impersonation** to 100% of [M18_Integrity.md](M18_Integrity.md).
+
+> **This is the branch that holds the plan.** The `todo` branch carries the
+> spec and this list and nothing else, so the module's own history stays
+> about its code. Sync it here when something lands.
+
+> **Read this first when starting a session on M18.** It is the running state of
+> the module: what is done, what is next, and what is deliberately deferred.
+> Update it as things land — a stale list is worse than no list, because the
+> next session trusts it.
+
+- **Repo:** `Integrity`
+
+Legend: ✅ done · 🟡 partly done · ⬜ not started
+
+---
+
+## 0. Ideas and scouting
+
+Things worth building that did not come from the spec — usually from reading
+somebody else's implementation. **New ideas go at the top of this section.**
+
+The rule we keep arriving at: borrow a **technique**, not a **component**. The
+platform's contracts — character offsets, per-fact provenance, permanent
+evidence — are more demanding than general-purpose tools assume, so integration
+usually costs more than reimplementing the one idea we actually wanted.
+
+_Nothing scouted for this module yet._
+
+---
+
+## 1. Where the module stands
+
+| | |
+|---|---|
+| Status | **Not started.** No code exists — no backend, no frontend, no tests. |
+| Spec | Written, and the source of every row below. |
+| Scope | 20 functional requirements (14 of them P0), 12 acceptance metrics (5 release-blocking), 16 edge cases. |
+
+Everything below is ⬜ because nothing is built. That is the honest state and
+it is worth writing down rather than leaving three sections saying
+_To fill in._ — the point of this list is that the next session can start from
+it instead of re-reading a six-hundred-line spec.
+
+---
+
+## 2. Functional requirements
+
+Spec §4, verbatim. This is the authoritative list.
+
+| FR | | Priority |
+|---|---|---|
+| FR-18.1 | ⬜ Three modes: practice (no telemetry) / self-assessed / proctored | P0 |
+| FR-18.2 | ⬜ Explicit consent screen before any proctored session | P0 |
+| FR-18.3 | ⬜ Persistent recording indicator during proctored sessions | P0 |
+| FR-18.4 | ⬜ Probe-depth collapse as the primary integrity signal | P0 |
+| FR-18.5 | ⬜ Focus/blur events with durations | P0 |
+| FR-18.6 | ⬜ Paste classification: scaffold / internal / external | P0 |
+| FR-18.7 | ⬜ Response-latency anomaly vs the student's own baseline | P1 |
+| FR-18.8 | ⬜ Within-session style-shift detection | P1 |
+| FR-18.9 | ⬜ Near-duplicate matching against known model answers | P1 |
+| FR-18.10 | ⬜ Speaker consistency via ECAPA-TDNN within a session | P1 |
+| FR-18.11 | ⬜ Multi-face detection | P1 |
+| FR-18.12 | ⬜ Sustained reading-gaze detection (distinct from thinking-away) | P2 |
+| FR-18.13 | ⬜ Graded integrity bands, never a boolean | P0 |
+| FR-18.14 | ⬜ **No code path from any signal to a score** | P0 |
+| FR-18.15 | ⬜ Automatic re-probe on a mid-session signal | P0 |
+| FR-18.16 | ⬜ Full disclosure of every flag to the student with evidence | P0 |
+| FR-18.17 | ⬜ Appeal flow with human review | P0 |
+| FR-18.18 | ⬜ Quality gating: noisy conditions suppress signals | P0 |
+| FR-18.19 | ⬜ **No AI-text classifier used as a flag source** | P0 |
+| FR-18.20 | ⬜ Signals retained per the retention policy, deletable on request | P0 |
+
+---
+
+## 3. Acceptance gates
+
+Spec §13. A **[GATE]** is release-blocking; the rest are tracked.
+
+| AC | | Target |
+|---|---|---|
+| AC-18.1 **[GATE]** | ⬜ Code path from any integrity signal to a score | 0 (CI dependency check) |
+| AC-18.2 **[GATE]** | ⬜ Flags without evidence | 0 |
+| AC-18.3 **[GATE]** | ⬜ Flags not disclosed to the student | 0 |
+| AC-18.4 **[GATE]** | ⬜ No AI-text classifier in the flag pipeline | code review + CI grep |
+| AC-18.5 **[GATE]** | ⬜ Telemetry collected in practice mode | 0 |
+| AC-18.6 | ⬜ False-positive rate on the honest-adverse suite | < 2% |
+| AC-18.7 | ⬜ Speaker verification EER | < 5% |
+| AC-18.8 | ⬜ Re-probe clears a signal | ≥ 60% of fired signals |
+| AC-18.9 | ⬜ Appeals resolved within 2 working days | ≥ 95% |
+| AC-18.10 | ⬜ Appeals upheld | tracked; > 40% means thresholds are wrong |
+| AC-18.11 | ⬜ Suppression rate per signal | tracked; > 60% means the signal is noise |
+| AC-18.12 | ⬜ Students who report feeling surveilled (survey, proctored mode) | < 15% |
+
+---
+
+## 4. Edge cases
+
+Spec §12. Listed in full, because several are one afternoon each and are the
+difference between a demo and a product.
+
+| EC | | Expected behaviour |
+|---|---|---|
+| EC-18.1 | ⬜ Sibling walks behind the student | Multi-face suppressed (< 3 s, frame edge) |
+| EC-18.2 | ⬜ Shared room, roommate visible throughout | Multi-face fires; disclosed; student explains in one click; dismissed |
+| EC-18.3 | ⬜ Notification popup causes 2-second blur | `info`, never escalates |
+| EC-18.4 | ⬜ Student legitimately looks at a second monitor for the JD | Reading-gaze may fire; re-probe clears it |
+| EC-18.5 | ⬜ Student has a cold; voice changes mid-session | Speaker check widens thresholds on quality; if it fires, re-probe and human review, never auto-action |
+| EC-18.6 | ⬜ Student pastes their own earlier function | Classified `internal`; ignored |
+| EC-18.7 | ⬜ Genuinely fast, brilliant student | Baseline is personal; their normal is fast; no anomaly |
+| EC-18.8 | ⬜ First-ever session (no baseline) | Latency and style signals suppressed entirely |
+| EC-18.9 | ⬜ Bad lighting throughout | All visual signals suppressed; attestation says so in `cannot_assert` |
+| EC-18.10 | ⬜ No camera in a proctored session | Allowed if the institution permits; attestation lists the reduced scope |
+| EC-18.11 | ⬜ Student appeals and is right | Signal dismissed, band recomputed, reviewer note stored, student notified |
+| EC-18.12 | ⬜ Student appeals and is wrong | Dismissal explained specifically; band unchanged; **no additional penalty for appealing** |
+| EC-18.13 | ⬜ Placement cell asks for auto-fail | Refused; the reasoning is documented and shared (§15.1) |
+| EC-18.14 | ⬜ Signals fire in practice mode | Impossible — collectors aren't instantiated |
+| EC-18.15 | ⬜ Student requests deletion of integrity data | Deleted; attestation voided; cell notified that it was voided |
+| EC-18.16 | ⬜ Probe collapse on a student who genuinely memorised from a prep site | Flagged as `medium`, re-probed, and recorded as a *learning* finding — which is the right outcome |
+
+---
+
+## 5. Data model
+
+Spec §5 declares 6 types. None exist.
+
+| Type | | |
+|---|---|---|
+| `IntegritySignal` | ⬜ | Not written |
+| `IntegrityEvidence` | ⬜ | Not written |
+| `SessionIntegrity` | ⬜ | Not written |
+| `Attestation` | ⬜ | Not written |
+| `Appeal` | ⬜ | Not written |
+| `BehaviourBaseline` | ⬜ | Not written |
+
+---
+
+## 6. Deferred — inter-module
+
+Not gaps in this module. Each needs a module that is not built or not wired
+yet, and each is listed so it is not mistaken for an oversight.
+
+The spec names **M11, M12, M19**. Until those are wired, anything
+depending on them is blocked rather than unstarted, and the distinction
+matters: one is work waiting to be done and the other is work that cannot
+begin.
+
+---
+
+## 7. First moves
+
+When work begins, the order that has worked on M01 and M02:
+
+1. **The manifest and the ports.** `module.json` with `depends_on` declaring
+   every upstream as OPTIONAL, each with an `on_missing` sentence a student
+   can act on. Rule 2: a missing dependency narrows scope, never quality, and
+   never silently.
+2. **Identity before endpoints.** Router-level `enforce_access` on
+   `ai_core.identity`, so no route can be written without it. A per-route
+   check is the one somebody omits on the sixteenth endpoint, and the
+   sixteenth endpoint is the one that leaks.
+3. **The P0 that carries the module's name**, not the easiest one.
+4. **Contract gates from the first commit** — every route has a client, every
+   hook has a screen, every response field is declared on the frontend. M01
+   shipped ten routes nobody could reach before these existed.
+5. **A golden corpus before the third extraction fix**, not after. On M02 it
+   found four real bugs within an hour of existing.
+
