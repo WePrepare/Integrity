@@ -1,5 +1,9 @@
 # M18 — TODO · Integrity, Proctoring & Anti-Impersonation
 
+> **Completion: 0%** — 0 of 20 functional requirements met. **No repository.** The spec is written and, for several modules, reviewed; nothing is built. The requirement count is the spec's own, so this is a measure of scope ahead rather than of progress behind.
+>
+> _Method: `(met + ½ × partial) ÷ total`, counted from the spec, 2026-08-28. One measure applied the same way to all nineteen modules so they compare; it counts requirements, not screens or gates._
+
 Task list for taking **M18 — Integrity, Proctoring & Anti-Impersonation** to 100% of [M18_Integrity.md](M18_Integrity.md).
 
 > **This is the branch that holds the plan.** The `todo` branch carries the
@@ -14,6 +18,18 @@ Task list for taking **M18 — Integrity, Proctoring & Anti-Impersonation** to 1
 - **Repo:** `Integrity`
 
 Legend: ✅ done · 🟡 partly done · ⬜ not started
+
+---
+
+### 2026-10-05 — from the voice research (M11, Revision 2)
+
+- What M18 can take from Revision 2: browser VAD timestamps and M11's per-turn
+  audio (FR-11.19), the inputs to a within-session speaker-consistency check.
+- Not covered by the 2026-10-04 sweep, so still this module's own research:
+  speaker embeddings, diarisation (M11 §15.5 names pyannote) and face counting
+  (the spec names MediaPipe).
+- Nothing found changes the spec's exclusion of emotion or stress inference
+  from face or voice.
 
 ---
 
