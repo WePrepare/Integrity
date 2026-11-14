@@ -1,0 +1,33 @@
+{
+  "module": "M18",
+  "name": "Integrity, Proctoring & Anti-Impersonation",
+  "spec": "plan_in_depth/M18_Integrity.md",
+  "repo": "https://github.com/MNEMOS-PREP/Integrity",
+  "owner": "E2",
+  "phase": "3",
+  "ports": { "backend": 8118, "frontend": 5218 },
+  "core": { "repo": "https://github.com/MNEMOS-PREP/Platform_Core", "version": "v0.43.1" },
+  "depends_on": [
+    {
+      "module": "M06",
+      "name": "Mock Interview Engine",
+      "repo": "https://github.com/MNEMOS-PREP/Mock_Interview_Engine",
+      "reason": "the probe ladder, where probe collapse is read from",
+      "on_missing": "Probe-collapse checks wait until the interview engine is back; telemetry signals still work.",
+      "base_url": "http://127.0.0.1:8106",
+      "health_path": "/health",
+      "required": false
+    },
+    {
+      "module": "M11",
+      "name": "Voice & Conversation Engine",
+      "repo": "https://github.com/MNEMOS-PREP/Voice_Engine",
+      "reason": "per-turn audio and voice activity, for the within-session speaker check",
+      "on_missing": "The speaker-consistency check is skipped until the voice engine is back; nothing else changes.",
+      "base_url": "http://127.0.0.1:8111",
+      "health_path": "/health",
+      "required": false
+    }
+  ],
+  "feeds": []
+}
