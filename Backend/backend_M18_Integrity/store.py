@@ -8,6 +8,7 @@ from sqlmodel import Session, delete, select
 
 from . import modes
 from .bands import band_for
+from .escalation import escalating
 from .models import IntegritySignal, SessionIntegrity
 from .tables import M18Event, M18Session, M18Signal
 
@@ -44,12 +45,16 @@ def add_events(db: Session, row: M18Session, events: list[dict]) -> int:
 
 
 def add_signal(db: Session, row: M18Session, signal: IntegritySignal) -> tuple[IntegritySignal | None, bool]:
-    """Idempotent per (session, turn, kind). Returns (signal, created); ``(None, False)`` if the mode keeps nothing."""
+    """Idempotent per (session, turn, kind), or per (session, kind, time) when no turn is named, so a retried batch adds
+    nothing. Returns (signal, created); ``(None, False)`` if the mode keeps nothing."""
     if not _may_keep(row):
         return None, False
     turn = str(signal.turn_id) if signal.turn_id else None
-    found = db.exec(select(M18Signal).where(M18Signal.session_id == row.id, M18Signal.kind == signal.kind,
-                                            M18Signal.turn_id == turn)).first()
+    q = select(M18Signal).where(M18Signal.session_id == row.id, M18Signal.kind == signal.kind,
+                                M18Signal.turn_id == turn)
+    if turn is None:
+        q = q.where(M18Signal.at_ms == signal.at_ms)
+    found = db.exec(q).first()
     if found:
         return _signal(found), False
     db.add(M18Signal(id=signal.id, session_id=row.id, turn_id=turn, kind=signal.kind, at_ms=signal.at_ms,
@@ -60,7 +65,19 @@ def add_signal(db: Session, row: M18Session, signal: IntegritySignal) -> tuple[I
         row.reprobes_issued += 1
         db.add(row)
     db.commit()
+    _escalate(db, row)
     return signal, True
+
+
+def _escalate(db: Session, row: M18Session) -> None:
+    """Ask for a human to read the evidence when two independent kinds reach medium (escalation.py). Never a verdict."""
+    rows = db.exec(select(M18Signal).where(M18Signal.session_id == row.id)).all()
+    ids = {s.id for s in escalating([_signal(r) for r in rows])}
+    for r in rows:
+        if r.id in ids and r.action_taken != "human_review":
+            r.action_taken = "human_review"
+            db.add(r)
+    db.commit()
 
 
 def _signal(r: M18Signal) -> IntegritySignal:

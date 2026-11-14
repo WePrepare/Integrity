@@ -80,7 +80,8 @@ def test_telemetry_is_stored_validated_and_capped(client):
     sid = open_(client, "self_assessed").json()["session_id"]
     ev = {"kind": "blur", "at_ms": 5000, "duration_ms": 4000}
     url = f"/v1/integrity/{sid}/telemetry"
-    assert client.post(url, headers=student(RIYA), json={"events": [ev, ev]}).json() == {"stored": 2}
+    # Two identical blurs: both events are kept, but they are one moment, so one signal.
+    assert client.post(url, headers=student(RIYA), json={"events": [ev, ev]}).json() == {"stored": 2, "signals": 1}
     bad = client.post(url, headers=student(RIYA), json={"events": [{"kind": "mood", "at_ms": 1}]})
     assert bad.status_code == 422                                    # no inference: unknown kinds are refused
     huge = client.post(url, headers=student(RIYA), json={"events": [ev] * 501})

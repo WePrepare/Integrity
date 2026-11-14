@@ -1,6 +1,6 @@
 # M18 — TODO · Integrity, Proctoring & Anti-Impersonation
 
-> **Completion: 0%** — 0 of 20 functional requirements met. **No repository.** The spec is written and, for several modules, reviewed; nothing is built. The requirement count is the spec's own, so this is a measure of scope ahead rather than of progress behind.
+> **Completion: not re-measured** — the 0% below predates the build; 3 of 20 requirements are done (FR-18.13, 18.14, 18.19) and 8 are partly done. Repo: `MNEMOS-PREP/Integrity`, branch `main`. The spec is written and, for several modules, reviewed; nothing is built. The requirement count is the spec's own, so this is a measure of scope ahead rather than of progress behind.
 >
 > _Method: `(met + ½ × partial) ÷ total`, counted from the spec, 2026-08-28. One measure applied the same way to all nineteen modules so they compare; it counts requirements, not screens or gates._
 
@@ -51,7 +51,7 @@ _Nothing scouted for this module yet._
 
 | | |
 |---|---|
-| Status | **Not started.** No code exists — no backend, no frontend, no tests. |
+| Status | **Started, server side only** (2026-11-14). Mode gating, signal models with required evidence, bands, probe collapse + re-probe logic, focus-loss and paste signals, escalation, `m18_` tables and `/v1/integrity` routes: 60 backend tests (10 gates) and ruff pass. **No frontend, no client collectors, no M06/M07 wiring, no appeals, no attestation.** 🟡 below = server half built, nothing run against real sessions. Thresholds are the spec's [chosen] starting values, untuned. |
 | Spec | Written, and the source of every row below. |
 | Scope | 20 functional requirements (14 of them P0), 12 acceptance metrics (5 release-blocking), 16 edge cases. |
 
@@ -68,26 +68,26 @@ Spec §4, verbatim. This is the authoritative list.
 
 | FR | | Priority |
 |---|---|---|
-| FR-18.1 | ⬜ Three modes: practice (no telemetry) / self-assessed / proctored | P0 |
-| FR-18.2 | ⬜ Explicit consent screen before any proctored session | P0 |
+| FR-18.1 | 🟡 Three modes: practice (no telemetry) / self-assessed / proctored | P0 |
+| FR-18.2 | 🟡 Explicit consent screen before any proctored session | P0 |
 | FR-18.3 | ⬜ Persistent recording indicator during proctored sessions | P0 |
-| FR-18.4 | ⬜ Probe-depth collapse as the primary integrity signal | P0 |
-| FR-18.5 | ⬜ Focus/blur events with durations | P0 |
-| FR-18.6 | ⬜ Paste classification: scaffold / internal / external | P0 |
+| FR-18.4 | 🟡 Probe-depth collapse as the primary integrity signal | P0 |
+| FR-18.5 | 🟡 Focus/blur events with durations | P0 |
+| FR-18.6 | 🟡 Paste classification: scaffold / internal / external | P0 |
 | FR-18.7 | ⬜ Response-latency anomaly vs the student's own baseline | P1 |
 | FR-18.8 | ⬜ Within-session style-shift detection | P1 |
 | FR-18.9 | ⬜ Near-duplicate matching against known model answers | P1 |
 | FR-18.10 | ⬜ Speaker consistency via ECAPA-TDNN within a session | P1 |
 | FR-18.11 | ⬜ Multi-face detection | P1 |
 | FR-18.12 | ⬜ Sustained reading-gaze detection (distinct from thinking-away) | P2 |
-| FR-18.13 | ⬜ Graded integrity bands, never a boolean | P0 |
-| FR-18.14 | ⬜ **No code path from any signal to a score** | P0 |
-| FR-18.15 | ⬜ Automatic re-probe on a mid-session signal | P0 |
-| FR-18.16 | ⬜ Full disclosure of every flag to the student with evidence | P0 |
+| FR-18.13 | ✅ Graded integrity bands, never a boolean | P0 |
+| FR-18.14 | ✅ **No code path from any signal to a score** | P0 |
+| FR-18.15 | 🟡 Automatic re-probe on a mid-session signal | P0 |
+| FR-18.16 | 🟡 Full disclosure of every flag to the student with evidence | P0 |
 | FR-18.17 | ⬜ Appeal flow with human review | P0 |
 | FR-18.18 | ⬜ Quality gating: noisy conditions suppress signals | P0 |
-| FR-18.19 | ⬜ **No AI-text classifier used as a flag source** | P0 |
-| FR-18.20 | ⬜ Signals retained per the retention policy, deletable on request | P0 |
+| FR-18.19 | ✅ **No AI-text classifier used as a flag source** | P0 |
+| FR-18.20 | 🟡 Signals retained per the retention policy, deletable on request | P0 |
 
 ---
 

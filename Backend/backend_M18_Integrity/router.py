@@ -5,6 +5,7 @@
     GET    /v1/integrity/{session_id}              the student's own record, with every flag and its evidence
     DELETE /v1/integrity/{session_id}              deletion request (FR-18.20)
     POST   /v1/integrity/probe-ladders             a closed probe ladder, from M06 (service secret only)
+    POST   /v1/integrity/pastes                    a paste in the code editor, from M07 (service secret only)
 """
 from __future__ import annotations
 
@@ -18,7 +19,8 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from . import db, probe, store
+from . import db, paste, probe, store
+from . import telemetry as telemetry_mod
 from .access import enforce_access
 from .models import Mode, SessionIntegrity
 from .modes import policy
@@ -88,7 +90,13 @@ def open_session(body: SessionIn, session: SessionDep, principal: PrincipalDep) 
 @router.post("/{session_id}/telemetry")
 def telemetry(session_id: uuid.UUID, body: TelemetryIn, session: SessionDep) -> dict:
     row = _mine(session, session_id)
-    return {"stored": store.add_events(session, row, [e.model_dump() for e in body.events])}
+    events = [e.model_dump() for e in body.events]
+    stored = store.add_events(session, row, events)
+    made = 0
+    for signal in telemetry_mod.focus_signals(row.id, events) if stored else []:
+        _, created = store.add_signal(session, row, signal)
+        made += created
+    return {"stored": stored, "signals": made}
 
 
 @router.get("/{session_id}", response_model=SessionIntegrity)
@@ -101,6 +109,33 @@ def get_session(session_id: uuid.UUID, session: SessionDep, principal: Principal
 def delete_session(session_id: uuid.UUID, session: SessionDep) -> Response:
     store.erase(session, _mine(session, session_id))
     return Response(status_code=204)
+
+
+class PasteIn(BaseModel):
+    session_id: uuid.UUID
+    at_ms: int = Field(ge=0)
+    text: str = Field(min_length=1, max_length=50_000, description="read to classify, never stored")
+    scaffold: list[str] = Field(default_factory=list, max_length=50)
+    earlier: str = Field(default="", max_length=200_000)
+    turn_id: uuid.UUID | None = None
+
+
+@router.post("/pastes", dependencies=[Depends(require_service)], status_code=201)
+def classify_paste(body: PasteIn, session: SessionDep, response: Response) -> dict:
+    """From the code editor (M07): a paste plus the starter code and what was typed. Only ``external`` is kept."""
+    row = store.get(session, body.session_id)
+    if row is None:
+        response.status_code = 202
+        return {"stored": False, "reason": "No data is kept for this session."}
+    kind, signal = paste.paste_signal(body.session_id, body.at_ms, body.text, scaffold=body.scaffold,
+                                      earlier=body.earlier, turn_id=body.turn_id)
+    if signal is None:
+        response.status_code = 200
+        return {"stored": False, "class": kind}
+    saved, created = store.add_signal(session, row, signal)
+    response.status_code = 201 if created else 200
+    return {"stored": created, "class": kind, "signal": saved.model_dump(mode="json") if saved else None,
+            "probe": {"about": "the pasted code", "prompt": "Walk me through this part."} if created else None}
 
 
 @router.post("/probe-ladders", dependencies=[Depends(require_service)], status_code=201)
