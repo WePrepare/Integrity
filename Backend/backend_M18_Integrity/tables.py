@@ -55,3 +55,20 @@ class M18Event(SQLModel, table=True):
     duration_ms: int | None = None
     detail: dict = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class M18Appeal(SQLModel, table=True):
+    """A student's contest of one flag (FR-18.17). Deciding it never deletes it: the student keeps the outcome."""
+
+    __tablename__ = "m18_appeal"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    signal_id: uuid.UUID = Field(index=True, foreign_key="m18_signal.id")
+    session_id: uuid.UUID = Field(index=True, foreign_key="m18_session.id")
+    candidate_id: str = Field(index=True)
+    statement: str
+    status: str = "pending"                               # pending | upheld (student right) | dismissed (flag stands)
+    reviewer_id: str | None = None
+    reviewer_note: str | None = None
+    submitted_at: datetime = Field(default_factory=utcnow, index=True)
+    resolved_at: datetime | None = None

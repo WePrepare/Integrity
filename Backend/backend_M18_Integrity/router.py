@@ -4,6 +4,10 @@
     POST   /v1/integrity/{session_id}/telemetry    batched client events, mode-gated
     GET    /v1/integrity/{session_id}              the student's own record, with every flag and its evidence
     DELETE /v1/integrity/{session_id}              deletion request (FR-18.20)
+    POST   /v1/integrity/signals/{signal_id}/appeal  contest one flag (its student; proctored sessions only)
+    GET    /v1/integrity/{session_id}/appeals      the student's appeals: outcome and the reviewer's note
+    GET    /v1/integrity/appeals/queue             pending appeals, oldest first (admin)
+    POST   /v1/integrity/appeals/{appeal_id}/resolve  decide one, with a reason the student reads (admin)
     POST   /v1/integrity/probe-ladders             a closed probe ladder, from M06 (service secret only)
     POST   /v1/integrity/pastes                    a paste in the code editor, from M07 (service secret only)
 """
@@ -12,13 +16,15 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Literal
 
-from ai_core.guard import require_candidate
-from ai_core.identity import Principal
+from ai_core.guard import require_candidate, require_role
+from ai_core.identity import Principal, Role
 from ai_core.service import require_service
+from ai_core.timeutil import utcnow
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
+from . import appeals as rules
 from . import db, paste, probe, store
 from . import telemetry as telemetry_mod
 from .access import enforce_access
@@ -109,6 +115,65 @@ def get_session(session_id: uuid.UUID, session: SessionDep, principal: Principal
 def delete_session(session_id: uuid.UUID, session: SessionDep) -> Response:
     store.erase(session, _mine(session, session_id))
     return Response(status_code=204)
+
+
+class AppealIn(BaseModel):
+    statement: str = Field(min_length=1, max_length=rules.MAX_STATEMENT_CHARS)
+
+
+class ResolveIn(BaseModel):
+    outcome: rules.AppealOutcome = Field(description="upheld: the student was right and the flag is dismissed")
+    note: str = Field(max_length=rules.MAX_STATEMENT_CHARS, description="what the student reads, and why")
+
+
+def _student_view(a) -> dict:
+    """What the student sees. The reviewer's identity is not shown; their note is."""
+    return {"id": str(a.id), "signal_id": str(a.signal_id), "statement": a.statement, "status": a.status,
+            "reviewer_note": a.reviewer_note, "submitted_at": a.submitted_at.isoformat(),
+            "due_by": rules.due_by(a.submitted_at).isoformat(),
+            "resolved_at": a.resolved_at.isoformat() if a.resolved_at else None,
+            "cost_of_appealing": "none"}
+
+
+@router.post("/signals/{signal_id}/appeal", status_code=201)
+def appeal(signal_id: uuid.UUID, body: AppealIn, session: SessionDep) -> dict:
+    try:
+        return _student_view(store.file_appeal(session, signal_id, body.statement))
+    except store.AppealRefused as e:
+        raise HTTPException(status_code=e.status, detail=e.message) from None
+
+
+@router.get("/{session_id}/appeals")
+def session_appeals(session_id: uuid.UUID, session: SessionDep) -> list[dict]:
+    row = _mine(session, session_id)
+    return [_student_view(a) for a in store.appeals_of_session(session, row.id)]
+
+
+@router.get("/appeals/queue")
+def appeal_queue(session: SessionDep, _: Annotated[Principal, Depends(require_role(Role.admin))]) -> list[dict]:
+    """Oldest first. A reviewer sees the flag, its evidence and the student's statement together, so a flag is never
+    read without knowing it was contested (spec 8)."""
+    now = utcnow()
+    out = []
+    for a in store.pending_appeals(session):
+        sig = store.signal_of(session, a.signal_id)
+        row = store.get(session, a.session_id)
+        view = store.view(session, row, disclose=False)
+        out.append({"id": str(a.id), "statement": a.statement, "submitted_at": a.submitted_at.isoformat(),
+                    "due_by": rules.due_by(a.submitted_at).isoformat(),
+                    "overdue": rules.overdue(a.submitted_at, now),
+                    "signal": sig.model_dump(mode="json") if sig else None, "session_band": view.band,
+                    "other_signals": len(view.signals) - 1})
+    return out
+
+
+@router.post("/appeals/{appeal_id}/resolve")
+def resolve_appeal(appeal_id: uuid.UUID, body: ResolveIn, session: SessionDep,
+                   reviewer: Annotated[Principal, Depends(require_role(Role.admin))]) -> dict:
+    try:
+        return _student_view(store.resolve_appeal(session, appeal_id, body.outcome, body.note, reviewer.subject))
+    except store.AppealRefused as e:
+        raise HTTPException(status_code=e.status, detail=e.message) from None
 
 
 class PasteIn(BaseModel):

@@ -6,11 +6,12 @@ import uuid
 from ai_core.timeutil import utcnow
 from sqlmodel import Session, delete, select
 
+from . import appeals as rules
 from . import modes
 from .bands import band_for
 from .escalation import escalating
 from .models import IntegritySignal, SessionIntegrity
-from .tables import M18Event, M18Session, M18Signal
+from .tables import M18Appeal, M18Event, M18Session, M18Signal
 
 
 class ConsentRequired(Exception):
@@ -77,6 +78,9 @@ def _escalate(db: Session, row: M18Session) -> None:
         if r.id in ids and r.action_taken != "human_review":
             r.action_taken = "human_review"
             db.add(r)
+        elif r.id not in ids and r.action_taken == "human_review":
+            r.action_taken = "noted"            # what justified the review has since been dismissed or cleared
+            db.add(r)
     db.commit()
 
 
@@ -103,14 +107,79 @@ def view(db: Session, row: M18Session, *, disclose: bool) -> SessionIntegrity:
 
 def erase(db: Session, row: M18Session) -> None:
     """Deletion on request (FR-18.20): signals, events and the session itself."""
+    db.exec(delete(M18Appeal).where(M18Appeal.session_id == row.id))
     db.exec(delete(M18Event).where(M18Event.session_id == row.id))
     db.exec(delete(M18Signal).where(M18Signal.session_id == row.id))
     db.delete(row)
     db.commit()
 
 
+class AppealRefused(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status, self.message = status, message
+
+
+def file_appeal(db: Session, signal_id: uuid.UUID, statement: str) -> M18Appeal:
+    sig = db.get(M18Signal, signal_id)
+    if sig is None:
+        raise AppealRefused(404, "No flag with that id.")
+    row = db.get(M18Session, sig.session_id)
+    if row is None or row.mode != "proctored":
+        # Self-assessed flags are seen by the student alone, so there is no one to appeal to.
+        raise AppealRefused(409, "Appeals are for proctored sessions. A self-assessed flag is only ever seen by you.")
+    if db.exec(select(M18Appeal).where(M18Appeal.signal_id == signal_id)).first():
+        raise AppealRefused(409, "This flag has already been appealed; you can read the outcome on your record.")
+    appeal = M18Appeal(signal_id=signal_id, session_id=row.id, candidate_id=row.candidate_id,
+                       statement=statement.strip())
+    sig.resolution = "appealed"
+    db.add(appeal)
+    db.add(sig)
+    db.commit()
+    db.refresh(appeal)
+    _escalate(db, row)
+    return appeal
+
+
+def resolve_appeal(db: Session, appeal_id: uuid.UUID, outcome: str, note: str, reviewer_id: str) -> M18Appeal:
+    appeal = db.get(M18Appeal, appeal_id)
+    if appeal is None:
+        raise AppealRefused(404, "No appeal with that id.")
+    if appeal.status != "pending":
+        raise AppealRefused(409, "This appeal has already been decided.")
+    if not rules.explains(outcome, note):
+        raise AppealRefused(422, f"Give the student a specific reason: at least {rules.MIN_NOTE_CHARS} characters.")
+    sig = db.get(M18Signal, appeal.signal_id)
+    appeal.status, appeal.reviewer_id, appeal.reviewer_note = outcome, reviewer_id, note.strip()
+    appeal.resolved_at = utcnow()
+    sig.resolution = rules.SIGNAL_RESOLUTION[outcome]
+    if sig.resolution == "dismissed":
+        sig.action_taken = "none"                          # nothing is done about a flag that was wrong
+    db.add(appeal)
+    db.add(sig)
+    db.commit()
+    row = db.get(M18Session, appeal.session_id)
+    _escalate(db, row)
+    db.refresh(appeal)
+    return appeal
+
+
+def pending_appeals(db: Session) -> list[M18Appeal]:
+    return list(db.exec(select(M18Appeal).where(M18Appeal.status == "pending").order_by(M18Appeal.submitted_at)).all())
+
+
+def appeals_of_session(db: Session, session_id: uuid.UUID) -> list[M18Appeal]:
+    return list(db.exec(select(M18Appeal).where(M18Appeal.session_id == session_id)
+                        .order_by(M18Appeal.submitted_at)).all())
+
+
+def signal_of(db: Session, signal_id: uuid.UUID) -> IntegritySignal | None:
+    r = db.get(M18Signal, signal_id)
+    return _signal(r) if r else None
+
+
 def get(db: Session, session_id: uuid.UUID) -> M18Session | None:
     return db.get(M18Session, session_id)
 
 
-__all__ = ["ConsentRequired", "add_events", "add_signal", "erase", "get", "start", "view"]
+__all__ = ["AppealRefused", "ConsentRequired", "add_events", "add_signal", "erase", "get", "start", "view"]

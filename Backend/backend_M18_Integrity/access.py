@@ -14,7 +14,7 @@ from fastapi import Depends, Request
 from sqlmodel import Session
 
 from .db import get_session
-from .tables import M18Session
+from .tables import M18Appeal, M18Session, M18Signal
 
 
 def session_owner(db: Session, session_id: str) -> str | None:
@@ -25,8 +25,26 @@ def session_owner(db: Session, session_id: str) -> str | None:
     return row.candidate_id if row else None
 
 
+def signal_owner(db: Session, signal_id: str) -> str | None:
+    try:
+        sig = db.get(M18Signal, uuid.UUID(str(signal_id)))
+    except ValueError:
+        return None
+    return session_owner(db, str(sig.session_id)) if sig else None
+
+
+def appeal_owner(db: Session, appeal_id: str) -> str | None:
+    try:
+        row = db.get(M18Appeal, uuid.UUID(str(appeal_id)))
+    except ValueError:
+        return None
+    return row.candidate_id if row else None
+
+
 def enforce_access(request: Request, db: Session = Depends(get_session)) -> Principal | None:
-    return candidate_guard({"session_id": lambda s: session_owner(db, s)})(request)
+    return candidate_guard({"session_id": lambda s: session_owner(db, s),
+                            "signal_id": lambda s: signal_owner(db, s),
+                            "appeal_id": lambda a: appeal_owner(db, a)})(request)
 
 
-__all__ = ["enforce_access", "session_owner"]
+__all__ = ["appeal_owner", "enforce_access", "session_owner", "signal_owner"]

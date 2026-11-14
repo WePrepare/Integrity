@@ -7,8 +7,10 @@ _WEIGHT = {"info": 0, "low": 1, "medium": 3, "high": 6}
 
 
 def band_for(signals: list[IntegritySignal]) -> Band:
-    """Quality-gated signals are suppressed (FR-18.18). Thresholds are [chosen]; tune on the false-positive suite."""
-    points = sum(_WEIGHT[s.severity] * s.confidence for s in signals if not s.quality_gated)
+    """Suppressed (FR-18.18), dismissed and re-probe-cleared signals do not count. Thresholds are [chosen]; tune on
+    the false-positive suite."""
+    live = [s for s in signals if not s.quality_gated and s.resolution not in ("dismissed", "cleared_by_reprobe")]
+    points = sum(_WEIGHT[s.severity] * s.confidence for s in live)
     if points < 1:
         return "clean"
     if points < 4:
