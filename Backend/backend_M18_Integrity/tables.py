@@ -72,3 +72,18 @@ class M18Appeal(SQLModel, table=True):
     reviewer_note: str | None = None
     submitted_at: datetime = Field(default_factory=utcnow, index=True)
     resolved_at: datetime | None = None
+
+
+class M18Latency(SQLModel, table=True):
+    """How long an answer took to start, kept only to be a student's own baseline later (FR-18.7). Practice keeps none.
+    Deleted with its session, so deleting a session also takes it out of the baseline."""
+
+    __tablename__ = "m18_latency"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    session_id: uuid.UUID = Field(index=True, foreign_key="m18_session.id")
+    candidate_id: str = Field(index=True)
+    turn_id: str
+    difficulty: str
+    ttft_ms: int
+    created_at: datetime = Field(default_factory=utcnow)

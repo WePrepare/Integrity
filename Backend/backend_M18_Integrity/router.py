@@ -9,6 +9,7 @@
     GET    /v1/integrity/appeals/queue             pending appeals, oldest first (admin)
     POST   /v1/integrity/appeals/{appeal_id}/resolve  decide one, with a reason the student reads (admin)
     POST   /v1/integrity/probe-ladders             a closed probe ladder, from M06 (service secret only)
+    POST   /v1/integrity/answers                   how long an answer took to start, from M06 (service secret only)
     POST   /v1/integrity/pastes                    a paste in the code editor, from M07 (service secret only)
 """
 from __future__ import annotations
@@ -25,7 +26,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from . import appeals as rules
-from . import db, paste, probe, store
+from . import db, latency, paste, probe, store
 from . import telemetry as telemetry_mod
 from .access import enforce_access
 from .models import Mode, SessionIntegrity
@@ -201,6 +202,27 @@ def classify_paste(body: PasteIn, session: SessionDep, response: Response) -> di
     response.status_code = 201 if created else 200
     return {"stored": created, "class": kind, "signal": saved.model_dump(mode="json") if saved else None,
             "probe": {"about": "the pasted code", "prompt": "Walk me through this part."} if created else None}
+
+
+class AnswerIn(BaseModel):
+    session_id: uuid.UUID
+    turn_id: uuid.UUID
+    at_ms: int = Field(ge=0)
+    ttft_ms: int = Field(ge=0, le=latency.MAX_TTFT_MS)
+    difficulty: str = Field(min_length=1, max_length=32)
+
+
+@router.post("/answers", dependencies=[Depends(require_service)], status_code=201)
+def answer_started(body: AnswerIn, session: SessionDep, response: Response) -> dict:
+    """A start-delay is kept for the student's own baseline. Flagged only when slower than their usual."""
+    row = store.get(session, body.session_id)
+    if row is None:
+        response.status_code = 202
+        return {"stored": False, "reason": "No data is kept for this session."}
+    signal, created = store.record_latency(session, row, turn_id=body.turn_id, at_ms=body.at_ms,
+                                           ttft_ms=body.ttft_ms, difficulty=body.difficulty)
+    response.status_code = 201 if created else 200
+    return {"stored": True, "signal": signal.model_dump(mode="json") if signal and created else None}
 
 
 @router.post("/probe-ladders", dependencies=[Depends(require_service)], status_code=201)

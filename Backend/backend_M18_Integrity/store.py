@@ -7,11 +7,11 @@ from ai_core.timeutil import utcnow
 from sqlmodel import Session, delete, select
 
 from . import appeals as rules
-from . import modes
+from . import latency, modes
 from .bands import band_for
 from .escalation import escalating
 from .models import IntegritySignal, SessionIntegrity
-from .tables import M18Appeal, M18Event, M18Session, M18Signal
+from .tables import M18Appeal, M18Event, M18Latency, M18Session, M18Signal
 
 
 class ConsentRequired(Exception):
@@ -70,6 +70,29 @@ def add_signal(db: Session, row: M18Session, signal: IntegritySignal) -> tuple[I
     return signal, True
 
 
+def record_latency(db: Session, row: M18Session, *, turn_id: uuid.UUID, at_ms: int, ttft_ms: int,
+                   difficulty: str) -> tuple[IntegritySignal | None, bool]:
+    """Keep how long this answer took to start, and flag it only against this student's own earlier sessions.
+    Returns (signal, created). Nothing is kept when the mode keeps nothing; a retried answer adds nothing."""
+    if not _may_keep(row):
+        return None, False
+    turn = str(turn_id)
+    mine = db.exec(select(M18Latency).where(M18Latency.session_id == row.id, M18Latency.turn_id == turn)).first()
+    if mine:
+        return None, False
+    earlier = db.exec(select(M18Latency).where(M18Latency.candidate_id == row.candidate_id,
+                                               M18Latency.session_id != row.id)).all()
+    base = latency.baseline_from([e.ttft_ms for e in earlier if e.difficulty == difficulty],
+                                 len({e.session_id for e in earlier}))
+    db.add(M18Latency(session_id=row.id, candidate_id=row.candidate_id, turn_id=turn, difficulty=difficulty,
+                      ttft_ms=ttft_ms))
+    db.commit()
+    signal = latency.latency_signal(row.id, turn_id, at_ms, ttft_ms, difficulty, base)
+    if signal is None:
+        return None, False
+    return add_signal(db, row, signal)
+
+
 def _escalate(db: Session, row: M18Session) -> None:
     """Ask for a human to read the evidence when two independent kinds reach medium (escalation.py). Never a verdict."""
     rows = db.exec(select(M18Signal).where(M18Signal.session_id == row.id)).all()
@@ -109,6 +132,7 @@ def erase(db: Session, row: M18Session) -> None:
     """Deletion on request (FR-18.20): signals, events and the session itself."""
     db.exec(delete(M18Appeal).where(M18Appeal.session_id == row.id))
     db.exec(delete(M18Event).where(M18Event.session_id == row.id))
+    db.exec(delete(M18Latency).where(M18Latency.session_id == row.id))
     db.exec(delete(M18Signal).where(M18Signal.session_id == row.id))
     db.delete(row)
     db.commit()
