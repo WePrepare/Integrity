@@ -10,6 +10,7 @@
     POST   /v1/integrity/appeals/{appeal_id}/resolve  decide one, with a reason the student reads (admin)
     POST   /v1/integrity/probe-ladders             a closed probe ladder, from M06 (service secret only)
     POST   /v1/integrity/answers                   how long an answer took to start, from M06 (service secret only)
+    POST   /v1/integrity/duplicates                an answer checked against known answers, from M06 (service only)
     POST   /v1/integrity/pastes                    a paste in the code editor, from M07 (service secret only)
 """
 from __future__ import annotations
@@ -26,7 +27,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from . import appeals as rules
-from . import db, latency, paste, probe, store
+from . import db, latency, neardup, paste, probe, store
 from . import telemetry as telemetry_mod
 from .access import enforce_access
 from .models import Mode, SessionIntegrity
@@ -223,6 +224,41 @@ def answer_started(body: AnswerIn, session: SessionDep, response: Response) -> d
                                            ttft_ms=body.ttft_ms, difficulty=body.difficulty)
     response.status_code = 201 if created else 200
     return {"stored": True, "signal": signal.model_dump(mode="json") if signal and created else None}
+
+
+class ReferenceIn(BaseModel):
+    id: str = Field(min_length=1, max_length=100)
+    label: str = Field(min_length=1, max_length=200, description="what the student is told it matched")
+    text: str = Field(min_length=1, max_length=neardup.MAX_TEXT_CHARS)
+
+
+class DuplicateIn(BaseModel):
+    session_id: uuid.UUID
+    turn_id: uuid.UUID
+    at_ms: int = Field(ge=0)
+    text: str = Field(min_length=1, max_length=neardup.MAX_TEXT_CHARS, description="read to compare, never stored")
+    references: list[ReferenceIn] = Field(max_length=neardup.MAX_REFERENCES, description="never stored")
+
+
+@router.post("/duplicates", dependencies=[Depends(require_service)], status_code=201)
+def check_duplicate(body: DuplicateIn, session: SessionDep, response: Response) -> dict:
+    """Only the fact of a match is kept (which reference, how much), never the answer or the reference text."""
+    row = store.get(session, body.session_id)
+    if row is None:
+        response.status_code = 202
+        return {"stored": False, "reason": "No data is kept for this session."}
+    match, signal = neardup.duplicate_signal(
+        body.session_id, body.turn_id, body.at_ms, body.text,
+        [neardup.Reference(r.id, r.label, r.text) for r in body.references])
+    if signal is None or match is None:
+        response.status_code = 200
+        return {"stored": False, "match": None}
+    saved, created = store.add_signal(session, row, signal)
+    response.status_code = 201 if created else 200
+    return {"stored": created,
+            "match": {"reference_id": match.reference.id, "containment": round(match.containment, 2)},
+            "signal": saved.model_dump(mode="json") if saved else None,
+            "probe": {"about": "this answer", "prompt": "Walk me through how you got to this."} if created else None}
 
 
 @router.post("/probe-ladders", dependencies=[Depends(require_service)], status_code=201)

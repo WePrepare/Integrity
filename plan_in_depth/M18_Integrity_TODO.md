@@ -51,7 +51,7 @@ _Nothing scouted for this module yet._
 
 | | |
 |---|---|
-| Status | **Started, server side only** (2026-11-14). Mode gating, signal models with required evidence, bands, probe collapse + re-probe logic, focus-loss, paste and latency-anomaly signals, escalation, appeals (file, queue, decide, student view), `m18_` tables and `/v1/integrity` routes: 93 backend tests (19 gates) and ruff pass. **No frontend, no client collectors, no M06/M07 wiring, no attestation, no appeal notifications. Appeals are reviewed by `admin` only until §15.5 (who reviews) is decided.** 🟡 below = server half built, nothing run against real sessions. Thresholds are the spec's [chosen] starting values, untuned. |
+| Status | **Started, server side only** (2026-11-14). Mode gating, signal models with required evidence, bands, probe collapse + re-probe logic, focus-loss, paste and latency-anomaly and near-duplicate signals, escalation, appeals (file, queue, decide, student view), `m18_` tables and `/v1/integrity` routes: 108 backend tests (22 gates) and ruff pass. **No frontend, no client collectors, no M06/M07 wiring, no attestation, no appeal notifications. Appeals are reviewed by `admin` only until §15.5 (who reviews) is decided.** 🟡 below = server half built, nothing run against real sessions. Thresholds are the spec's [chosen] starting values, untuned. |
 | Spec | Written, and the source of every row below. |
 | Scope | 20 functional requirements (14 of them P0), 12 acceptance metrics (5 release-blocking), 16 edge cases. |
 
@@ -76,7 +76,7 @@ Spec §4, verbatim. This is the authoritative list.
 | FR-18.6 | 🟡 Paste classification: scaffold / internal / external | P0 |
 | FR-18.7 | 🟡 Response-latency anomaly vs the student's own baseline: built server side (`latency.py`, `POST /answers`, service only). Low severity at z > 2.5, only slower than their own usual, per difficulty, needs 3 prior sessions and 3 answers; nothing in practice; deleted with the session. M06 does not send start-delays yet; thresholds untuned | P1 |
 | FR-18.8 | ⬜ Within-session style-shift detection | P1 |
-| FR-18.9 | ⬜ Near-duplicate matching against known model answers | P1 |
+| FR-18.9 | 🟡 Near-duplicate matching against known model answers: built server side (`neardup.py`, `POST /duplicates`, service only). Exact match on 5-word phrases, flagged at 80% of the answer found in one reference, medium, asks for a walk-through; never stores the answer or the reference. The caller (M06) must send the references; M05 holds the model answers and nothing sends them yet. Thresholds untuned | P1 |
 | FR-18.10 | ⬜ Speaker consistency via ECAPA-TDNN within a session | P1 |
 | FR-18.11 | ⬜ Multi-face detection | P1 |
 | FR-18.12 | ⬜ Sustained reading-gaze detection (distinct from thinking-away) | P2 |
