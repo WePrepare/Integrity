@@ -7,11 +7,11 @@ from ai_core.timeutil import utcnow
 from sqlmodel import Session, delete, select
 
 from . import appeals as rules
-from . import latency, modes
+from . import attestation, latency, modes
 from .bands import band_for
 from .escalation import escalating
 from .models import IntegritySignal, SessionIntegrity
-from .tables import M18Appeal, M18Event, M18Latency, M18Session, M18Signal
+from .tables import M18Appeal, M18Coverage, M18Event, M18Latency, M18Session, M18Signal
 
 
 class ConsentRequired(Exception):
@@ -93,6 +93,29 @@ def record_latency(db: Session, row: M18Session, *, turn_id: uuid.UUID, at_ms: i
     return add_signal(db, row, signal)
 
 
+def declare_coverage(db: Session, row: M18Session, collectors: list[str]) -> None:
+    """Record which collectors the client says it is running. Kept only where the mode keeps anything."""
+    if not _may_keep(row):
+        return
+    have = {c.collector for c in db.exec(select(M18Coverage).where(M18Coverage.session_id == row.id)).all()}
+    for name in dict.fromkeys(collectors):
+        if name in attestation.COLLECTORS and name not in have:
+            db.add(M18Coverage(session_id=row.id, collector=name))
+    db.commit()
+
+
+def attest(db: Session, row: M18Session):
+    """What we can and cannot say about this session (spec 6.10). Built fresh each time from what is stored."""
+    covered = db.exec(select(M18Coverage).where(M18Coverage.session_id == row.id)).all()
+    monitored = frozenset(c.collector for c in covered)
+    blurs = [e for e in db.exec(select(M18Event).where(M18Event.session_id == row.id, M18Event.kind == "blur")).all()]
+    known = tuple(int(e.duration_ms) for e in blurs if e.duration_ms is not None)
+    signals = tuple(_signal(r) for r in db.exec(select(M18Signal).where(M18Signal.session_id == row.id)).all())
+    facts = attestation.Facts(row.id, monitored, known, len(blurs) - len(known), row.reprobes_issued,
+                              row.reprobes_passed, signals)
+    return attestation.build(facts, utcnow())
+
+
 def _escalate(db: Session, row: M18Session) -> None:
     """Ask for a human to read the evidence when two independent kinds reach medium (escalation.py). Never a verdict."""
     rows = db.exec(select(M18Signal).where(M18Signal.session_id == row.id)).all()
@@ -133,6 +156,7 @@ def erase(db: Session, row: M18Session) -> None:
     db.exec(delete(M18Appeal).where(M18Appeal.session_id == row.id))
     db.exec(delete(M18Event).where(M18Event.session_id == row.id))
     db.exec(delete(M18Latency).where(M18Latency.session_id == row.id))
+    db.exec(delete(M18Coverage).where(M18Coverage.session_id == row.id))
     db.exec(delete(M18Signal).where(M18Signal.session_id == row.id))
     db.delete(row)
     db.commit()

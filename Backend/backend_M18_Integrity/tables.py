@@ -87,3 +87,14 @@ class M18Latency(SQLModel, table=True):
     difficulty: str
     ttft_ms: int
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class M18Coverage(SQLModel, table=True):
+    """What the client said it was watching in a session, so the attestation never claims more than was covered."""
+
+    __tablename__ = "m18_coverage"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    session_id: uuid.UUID = Field(index=True, foreign_key="m18_session.id")
+    collector: str
+    declared_at: datetime = Field(default_factory=utcnow)

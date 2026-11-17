@@ -3,6 +3,7 @@
     POST   /v1/integrity/sessions                  open a session (candidate in the body; practice keeps nothing)
     POST   /v1/integrity/{session_id}/telemetry    batched client events, mode-gated
     GET    /v1/integrity/{session_id}              the student's own record, with every flag and its evidence
+    GET    /v1/integrity/{session_id}/attestation  what can and cannot be said about a proctored session
     DELETE /v1/integrity/{session_id}              deletion request (FR-18.20)
     POST   /v1/integrity/signals/{signal_id}/appeal  contest one flag (its student; proctored sessions only)
     GET    /v1/integrity/{session_id}/appeals      the student's appeals: outcome and the reviewer's note
@@ -44,6 +45,9 @@ class SessionIn(BaseModel):
     candidate_id: str
     mode: Mode
     consent: bool = Field(default=False, description="the student agreed on the consent screen (proctored only)")
+    collectors: list[Literal["focus", "paste_editor", "face", "speaker"]] = Field(
+        default_factory=list, max_length=8,
+        description="what this client is actually watching; the attestation claims no more")
 
 
 class Event(BaseModel):
@@ -88,6 +92,8 @@ def open_session(body: SessionIn, session: SessionDep, principal: PrincipalDep) 
         row = store.start(session, body.candidate_id, body.mode, consent=body.consent)
     except store.ConsentRequired:
         raise HTTPException(status_code=409, detail="A proctored session needs the student's consent first.") from None
+    if row is not None and body.collectors:
+        store.declare_coverage(session, row, body.collectors)
     p = policy(body.mode)
     return {"session_id": str(row.id) if row else str(uuid.uuid4()), "mode": body.mode,
             # The client instantiates its collectors only when this is true: in practice there is nothing to leak.
@@ -111,6 +117,15 @@ def telemetry(session_id: uuid.UUID, body: TelemetryIn, session: SessionDep) -> 
 def get_session(session_id: uuid.UUID, session: SessionDep, principal: PrincipalDep) -> SessionIntegrity:
     row = _mine(session, session_id)
     return store.view(session, row, disclose=bool(principal and principal.is_self(row.candidate_id)))
+
+
+@router.get("/{session_id}/attestation")
+def get_attestation(session_id: uuid.UUID, session: SessionDep) -> dict:
+    """What can and cannot be said about a proctored session (spec 6.10). Other modes produce none."""
+    row = _mine(session, session_id)
+    if not policy(row.mode).produces_attestation:  # type: ignore[arg-type]
+        raise HTTPException(status_code=409, detail="No attestation is made for this kind of session.")
+    return store.attest(session, row).model_dump(mode="json")
 
 
 @router.delete("/{session_id}", status_code=204)

@@ -51,7 +51,7 @@ _Nothing scouted for this module yet._
 
 | | |
 |---|---|
-| Status | **Started, server side only** (2026-11-14). Mode gating, signal models with required evidence, bands, probe collapse + re-probe logic, focus-loss, paste and latency-anomaly and near-duplicate signals, escalation, appeals (file, queue, decide, student view), `m18_` tables and `/v1/integrity` routes: 108 backend tests (22 gates) and ruff pass. **No frontend, no client collectors, no M06/M07 wiring, no attestation, no appeal notifications. Appeals are reviewed by `admin` only until §15.5 (who reviews) is decided.** 🟡 below = server half built, nothing run against real sessions. Thresholds are the spec's [chosen] starting values, untuned. |
+| Status | **Started, server side only** (2026-11-14). Mode gating, signal models with required evidence, bands, probe collapse + re-probe logic, focus-loss, paste and latency-anomaly and near-duplicate signals, the attestation (what can and cannot be asserted), escalation, appeals (file, queue, decide, student view), `m18_` tables and `/v1/integrity` routes: 126 backend tests (28 gates) and ruff pass. **No frontend, no client collectors, no M06/M07 wiring, no attestation, no appeal notifications. Appeals are reviewed by `admin` only until §15.5 (who reviews) is decided.** 🟡 below = server half built, nothing run against real sessions. Thresholds are the spec's [chosen] starting values, untuned. |
 | Spec | Written, and the source of every row below. |
 | Scope | 20 functional requirements (14 of them P0), 12 acceptance metrics (5 release-blocking), 16 edge cases. |
 
@@ -127,13 +127,13 @@ difference between a demo and a product.
 | EC-18.6 | ⬜ Student pastes their own earlier function | Classified `internal`; ignored |
 | EC-18.7 | ⬜ Genuinely fast, brilliant student | Baseline is personal; their normal is fast; no anomaly |
 | EC-18.8 | ⬜ First-ever session (no baseline) | Latency and style signals suppressed entirely |
-| EC-18.9 | ⬜ Bad lighting throughout | All visual signals suppressed; attestation says so in `cannot_assert` |
+| EC-18.9 | 🟡 Bad lighting throughout | All visual signals suppressed; attestation says so in `cannot_assert` |
 | EC-18.10 | ⬜ No camera in a proctored session | Allowed if the institution permits; attestation lists the reduced scope |
 | EC-18.11 | ⬜ Student appeals and is right | Signal dismissed, band recomputed, reviewer note stored, student notified |
 | EC-18.12 | ⬜ Student appeals and is wrong | Dismissal explained specifically; band unchanged; **no additional penalty for appealing** |
 | EC-18.13 | ⬜ Placement cell asks for auto-fail | Refused; the reasoning is documented and shared (§15.1) |
 | EC-18.14 | ⬜ Signals fire in practice mode | Impossible — collectors aren't instantiated |
-| EC-18.15 | ⬜ Student requests deletion of integrity data | Deleted; attestation voided; cell notified that it was voided |
+| EC-18.15 | 🟡 Student requests deletion of integrity data | Deleted; attestation voided (a deleted session has none); **the cell is not notified yet** |
 | EC-18.16 | ⬜ Probe collapse on a student who genuinely memorised from a prep site | Flagged as `medium`, re-probed, and recorded as a *learning* finding — which is the right outcome |
 
 ---
@@ -147,7 +147,7 @@ Spec §5 declares 6 types. None exist.
 | `IntegritySignal` | ⬜ | Not written |
 | `IntegrityEvidence` | ⬜ | Not written |
 | `SessionIntegrity` | ⬜ | Not written |
-| `Attestation` | ⬜ | Not written |
+| `Attestation` | ✅ | `attestation.py`, `GET /v1/integrity/{session_id}/attestation`: built from the collectors the client declared at session open (`collectors`), so nothing is asserted that was not watched; the speaker and camera checks are always on the cannot-assert list because no detector exists here; evidence wording, no score |
 | `Appeal` | ⬜ | Not written |
 | `BehaviourBaseline` | ⬜ | Not written |
 
