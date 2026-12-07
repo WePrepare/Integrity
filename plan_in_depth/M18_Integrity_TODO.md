@@ -21,6 +21,11 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 
 ---
 
+### 2026-12-07 — CI
+
+- `.github/workflows/ci.yml` runs ruff, the tests and the gates on every push to main and every pull request.
+  It needs the repository secret `WEPREPARE_READ_TOKEN` (read-only) to fetch Platform_Core.
+
 ### 2026-10-05 — from the voice research (M11, Revision 2)
 
 - What M18 can take from Revision 2: browser VAD timestamps and M11's per-turn
