@@ -151,6 +151,13 @@ def view(db: Session, row: M18Session, *, disclose: bool) -> SessionIntegrity:
                             disclosed_to_student_at=row.disclosed_to_student_at)
 
 
+def sessions_of(db: Session, candidate_id: str) -> list[tuple[M18Session, SessionIntegrity]]:
+    """This student's stored sessions, newest first. Listing is not disclosure: nothing is stamped."""
+    rows = db.exec(select(M18Session).where(M18Session.candidate_id == candidate_id)
+                   .order_by(M18Session.created_at.desc())).all()  # type: ignore[attr-defined]
+    return [(row, view(db, row, disclose=False)) for row in rows]
+
+
 def erase(db: Session, row: M18Session) -> None:
     """Deletion on request (FR-18.20): signals, events and the session itself."""
     db.exec(delete(M18Appeal).where(M18Appeal.session_id == row.id))

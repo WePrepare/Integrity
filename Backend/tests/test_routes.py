@@ -168,10 +168,9 @@ def test_every_session_route_refuses_strangers(client):
     assert client.get(f"/v1/integrity/{sid}", headers=student(RIYA)).status_code == 200   # the owner still gets in
 
 
-def test_the_shared_candidate_check_finds_nothing_to_walk_here():
-    """Documents why the test above exists: if a ``{candidate_id}`` route is added, switch this to the shared check."""
-    with pytest.raises(AssertionError, match="found 0 candidate-scoped routes"):
-        assert_refuses_strangers(None, app)
+@pytest.mark.gate
+def test_no_candidate_route_serves_a_stranger(client):
+    assert ("GET", "/v1/integrity/candidates/{candidate_id}/sessions") in assert_refuses_strangers(client, app)
 
 
 def test_every_route_is_under_the_integrity_noun_or_is_meta():

@@ -1,0 +1,11 @@
+/*
+  CRITICAL: do not split this import out. Tailwind v4 generates utilities from `@theme` only for files inside the entry
+  that imports Tailwind. Inside Platform_Shell this file is not imported; the shell's theme scans this source instead.
+*/
+@import "@ai/core/styles.css";
+
+@layer base {
+  body {
+    font-size: 0.9375rem;
+  }
+}
