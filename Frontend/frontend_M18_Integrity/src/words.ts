@@ -12,7 +12,7 @@ export const MODE_LABEL: Record<Mode, string> = {
 };
 
 export const BAND_LABEL: Record<Band, string> = {
-  clean: "Nothing unusual",
+  clean: "Nothing that stands out",
   minor_anomalies: "A few small things",
   review_recommended: "Worth a second look",
   strong_anomalies: "Several things to look at",

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { AttestationView } from "../components/AttestationView";
+import { DeleteButtons } from "../components/DeleteButtons";
 import { IntegritySession } from "../components/IntegritySession";
 import { ProctoringConsent } from "../components/ProctoringConsent";
 import { RecordingIndicator } from "../components/RecordingIndicator";
@@ -106,6 +107,14 @@ describe("review", () => {
     ]);
     expect(noteOk("   too short   ")).toBe(false);
     expect(noteOk("A short call is a fair reason.")).toBe(true);
+  });
+});
+
+describe("deleting a record", () => {
+  it("puts 'Keep it' where 'Delete' was, so a double click cannot delete", () => {
+    const html = renderToStaticMarkup(<DeleteButtons confirming busy={false} onAsk={nothing} onKeep={nothing} onDelete={nothing} />);
+    expect(html.indexOf("Keep it")).toBeGreaterThan(-1);
+    expect(html.indexOf("Keep it")).toBeLessThan(html.indexOf("Delete for good"));
   });
 });
 

@@ -1,6 +1,6 @@
 # M18 — TODO · Integrity, Proctoring & Anti-Impersonation
 
-> **Completion: not re-measured** — the 0% below predates the build; 3 of 20 requirements are done (FR-18.13, 18.14, 18.19) and 9 are partly done. Repo: `MNEMOS-PREP/Integrity`, branch `main`. The spec is written and, for several modules, reviewed; nothing is built. The requirement count is the spec's own, so this is a measure of scope ahead rather than of progress behind.
+> **Completion: not re-measured** — the 0% below predates the build; 6 of 20 requirements are done (FR-18.2, 18.13, 18.14, 18.16, 18.17, 18.19) and 9 are partly done. Repo: `MNEMOS-PREP/Integrity`, branch `main`. The spec is written and, for several modules, reviewed; nothing is built. The requirement count is the spec's own, so this is a measure of scope ahead rather than of progress behind.
 >
 > _Method: `(met + ½ × partial) ÷ total`, counted from the spec, 2026-08-28. One measure applied the same way to all nineteen modules so they compare; it counts requirements, not screens or gates._
 
@@ -20,6 +20,16 @@ Task list for taking **M18 — Integrity, Proctoring & Anti-Impersonation** to 1
 Legend: ✅ done · 🟡 partly done · ⬜ not started
 
 ---
+
+### 2026-12-08 — the screens
+
+- `Frontend/frontend_M18_Integrity` (:5218): self-check, consent, recording bar, session report with attestation,
+  appeal, delete, and the admin review queue. Focus is collected in the browser; absences under 1 s are ignored.
+- New route: `GET /v1/integrity/candidates/{candidate_id}/sessions`.
+- Design: `docs/superpowers/specs/2026-12-08-integrity-screens-design.md`. The consent screen lists only what is
+  watched, not the camera and audio in the spec's mock-up.
+- Not done: mounting in Platform_Shell; no module wraps its screen yet; no browser paste detection.
+- Found: `bands.py` calls a session with one low flag `clean`, while spec 6.9 says clean means nothing above info.
 
 ### 2026-12-07 — CI
 
@@ -56,7 +66,7 @@ _Nothing scouted for this module yet._
 
 | | |
 |---|---|
-| Status | **Started, server side only** (2026-11-14). Mode gating, signal models with required evidence, bands, probe collapse + re-probe logic, focus-loss, paste and latency-anomaly and near-duplicate signals, the attestation (what can and cannot be asserted), escalation, appeals (file, queue, decide, student view), `m18_` tables and `/v1/integrity` routes: 126 backend tests (28 gates) and ruff pass. **No frontend, no client collectors, no M06/M07 wiring, no attestation, no appeal notifications. Appeals are reviewed by `admin` only until §15.5 (who reviews) is decided.** 🟡 below = server half built, nothing run against real sessions. Thresholds are the spec's [chosen] starting values, untuned. |
+| Status | **Started** (2026-11-14; screens 2026-12-08, see the note above). Mode gating, signal models with required evidence, bands, probe collapse + re-probe logic, focus-loss, paste and latency-anomaly and near-duplicate signals, the attestation (what can and cannot be asserted), escalation, appeals (file, queue, decide, student view), `m18_` tables and `/v1/integrity` routes: 126 backend tests (28 gates) and ruff pass. **No M06/M07 wiring, no appeal notifications. Appeals are reviewed by `admin` only until §15.5 (who reviews) is decided.** 🟡 below = server half built, nothing run against real sessions. Thresholds are the spec's [chosen] starting values, untuned. |
 | Spec | Written, and the source of every row below. |
 | Scope | 20 functional requirements (14 of them P0), 12 acceptance metrics (5 release-blocking), 16 edge cases. |
 
@@ -74,10 +84,10 @@ Spec §4, verbatim. This is the authoritative list.
 | FR | | Priority |
 |---|---|---|
 | FR-18.1 | 🟡 Three modes: practice (no telemetry) / self-assessed / proctored | P0 |
-| FR-18.2 | 🟡 Explicit consent screen before any proctored session | P0 |
-| FR-18.3 | ⬜ Persistent recording indicator during proctored sessions | P0 |
+| FR-18.2 | ✅ Explicit consent screen before any proctored session | P0 |
+| FR-18.3 | 🟡 Persistent recording indicator during proctored sessions: built; no host module uses it yet | P0 |
 | FR-18.4 | 🟡 Probe-depth collapse as the primary integrity signal | P0 |
-| FR-18.5 | 🟡 Focus/blur events with durations | P0 |
+| FR-18.5 | 🟡 Focus/blur events with durations: collected by the browser; no host module uses it yet | P0 |
 | FR-18.6 | 🟡 Paste classification: scaffold / internal / external | P0 |
 | FR-18.7 | 🟡 Response-latency anomaly vs the student's own baseline: built server side (`latency.py`, `POST /answers`, service only). Low severity at z > 2.5, only slower than their own usual, per difficulty, needs 3 prior sessions and 3 answers; nothing in practice; deleted with the session. M06 does not send start-delays yet; thresholds untuned | P1 |
 | FR-18.8 | ⬜ Within-session style-shift detection | P1 |
@@ -88,8 +98,8 @@ Spec §4, verbatim. This is the authoritative list.
 | FR-18.13 | ✅ Graded integrity bands, never a boolean | P0 |
 | FR-18.14 | ✅ **No code path from any signal to a score** | P0 |
 | FR-18.15 | 🟡 Automatic re-probe on a mid-session signal | P0 |
-| FR-18.16 | 🟡 Full disclosure of every flag to the student with evidence | P0 |
-| FR-18.17 | 🟡 Appeal flow with human review | P0 |
+| FR-18.16 | ✅ Full disclosure of every flag to the student with evidence | P0 |
+| FR-18.17 | ✅ Appeal flow with human review | P0 |
 | FR-18.18 | ⬜ Quality gating: noisy conditions suppress signals | P0 |
 | FR-18.19 | ✅ **No AI-text classifier used as a flag source** | P0 |
 | FR-18.20 | 🟡 Signals retained per the retention policy, deletable on request | P0 |

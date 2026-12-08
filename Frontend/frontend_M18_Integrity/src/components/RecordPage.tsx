@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
-import { Button, Card, EmptyState, ErrorNote, PageHeader, Spinner, detailOf } from "@ai/core";
+import { Card, EmptyState, ErrorNote, PageHeader, Spinner, detailOf } from "@ai/core";
 
 import { useAppeals, useAttestation, useDeleteRecord, useFileAppeal, useRecord } from "../api";
 import { BAND_LABEL, MODE_LABEL } from "../words";
 import { AttestationView } from "./AttestationView";
+import { DeleteButtons } from "./DeleteButtons";
 import { SignalCard } from "./SignalCard";
 
 export function RecordPage() {
@@ -52,20 +53,13 @@ export function RecordPage() {
         <Card title="Delete this record">
           <p className="text-sm text-ink-soft">Removes the flags, any appeal and the session. This cannot be undone.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {confirming ? (
-              <>
-                <Button size="sm" disabled={remove.isPending} onClick={() => remove.mutate(sid, { onSuccess: () => go("/integrity") })}>
-                  Delete for good
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
-                  Keep it
-                </Button>
-              </>
-            ) : (
-              <Button size="sm" variant="secondary" onClick={() => setConfirming(true)}>
-                Delete
-              </Button>
-            )}
+            <DeleteButtons
+              confirming={confirming}
+              busy={remove.isPending}
+              onAsk={() => setConfirming(true)}
+              onKeep={() => setConfirming(false)}
+              onDelete={() => remove.mutate(sid, { onSuccess: () => go("/integrity") })}
+            />
           </div>
           {remove.isError && <p role="alert" className="mt-2 text-sm text-red-700">{detailOf(remove.error, "Not deleted.")}</p>}
         </Card>
