@@ -8,3 +8,5 @@ __pycache__/
 *.db
 .env
 *.egg-info/
+*.db-shm
+*.db-wal
