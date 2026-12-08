@@ -1,6 +1,7 @@
 """M18 routes. Every route sits behind ``enforce_access`` on the ROUTER (access.py). The noun is ``integrity``.
 
     POST   /v1/integrity/sessions                  open a session (candidate in the body; practice keeps nothing)
+    GET    /v1/integrity/candidates/{candidate_id}/sessions  the student's own past sessions
     POST   /v1/integrity/{session_id}/telemetry    batched client events, mode-gated
     GET    /v1/integrity/{session_id}              the student's own record, with every flag and its evidence
     GET    /v1/integrity/{session_id}/attestation  what can and cannot be said about a proctored session
@@ -99,6 +100,14 @@ def open_session(body: SessionIn, session: SessionDep, principal: PrincipalDep) 
             # The client instantiates its collectors only when this is true: in practice there is nothing to leak.
             "collecting": p.collects_telemetry, "recording_indicator": body.mode == "proctored",
             "visible_to_institution": p.visible_to_institution}
+
+
+@router.get("/candidates/{candidate_id}/sessions")
+def list_sessions(candidate_id: str, session: SessionDep) -> list[dict]:
+    """The router guard has already checked that the caller may see this student."""
+    return [{"session_id": str(row.id), "mode": row.mode, "created_at": rules.aware(row.created_at).isoformat(),
+             "band": view.band, "flags": len(view.signals)}
+            for row, view in store.sessions_of(session, candidate_id)]
 
 
 @router.post("/{session_id}/telemetry")
