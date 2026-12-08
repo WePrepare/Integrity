@@ -14,6 +14,9 @@ export interface Watched {
   document: EventTarget & { hidden: boolean; hasFocus(): boolean };
 }
 
+/** Shorter than this is focus flickering (a menu, a browser prompt), not somebody looking elsewhere. */
+export const MIN_AWAY_MS = 1_000;
+
 export interface CollectorOptions {
   watched: Watched;
   /** Wall clock, so a session resumed after a refresh keeps the same timeline. */
@@ -46,7 +49,8 @@ export function startCollector({ watched, now, startedAt, send, defer = (fn) => 
 
   const close = (at: number) => {
     if (since === null) return;
-    waiting.push({ kind: "blur", at_ms: Math.max(0, since - startedAt), duration_ms: Math.max(0, at - since) });
+    const duration_ms = at - since;
+    if (duration_ms >= MIN_AWAY_MS) waiting.push({ kind: "blur", at_ms: Math.max(0, since - startedAt), duration_ms });
     since = null;
   };
 

@@ -93,6 +93,17 @@ describe("collector", () => {
     expect(p.sent).toEqual([[{ kind: "blur", at_ms: 4_000, duration_ms: 2_000 }]]);
   });
 
+  it("does not report a flicker of under a second", async () => {
+    const p = page();
+    p.at(2_000);
+    p.leave();
+    p.at(2_400);
+    p.back();
+    await settle();
+    expect(await p.collector.stop()).toBe(true);
+    expect(p.sent).toEqual([]);
+  });
+
   it("says so when something could not be sent", async () => {
     const p = page();
     p.offline(true);
