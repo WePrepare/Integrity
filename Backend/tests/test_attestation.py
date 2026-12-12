@@ -154,6 +154,15 @@ def test_a_session_that_declared_nothing_claims_nothing_beyond_the_always_list(c
     assert len(a["can_assert"]) == 1 and any("not monitored" in c for c in a["cannot_assert"])
 
 
+def test_retried_focus_telemetry_counts_one_absence_in_the_attestation(client):
+    sid = open_session(client, collectors=["focus"])
+    batch = {"events": [{"kind": "blur", "at_ms": 1000}, {"kind": "focus", "at_ms": 9000}]}
+    for _ in range(2):
+        result = client.post(f"/v1/integrity/{sid}/telemetry", headers=student(RIYA), json=batch)
+        assert result.status_code == 200
+    assert "The window left the front 1 time, the longest 8 seconds" in attest(client, sid).json()["can_assert"]
+
+
 @pytest.mark.gate
 def test_only_proctored_sessions_get_one_and_unknown_ids_look_unknown(client):
     assert attest(client, open_session(client, "self_assessed")).status_code == 409

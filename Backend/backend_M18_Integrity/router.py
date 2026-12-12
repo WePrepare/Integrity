@@ -103,11 +103,13 @@ def open_session(body: SessionIn, session: SessionDep, principal: PrincipalDep) 
 
 
 @router.get("/candidates/{candidate_id}/sessions")
-def list_sessions(candidate_id: str, session: SessionDep) -> list[dict]:
+def list_sessions(candidate_id: str, session: SessionDep, principal: PrincipalDep) -> list[dict]:
     """The router guard has already checked that the caller may see this student."""
     return [{"session_id": str(row.id), "mode": row.mode, "created_at": rules.aware(row.created_at).isoformat(),
              "band": view.band, "flags": len(view.signals)}
-            for row, view in store.sessions_of(session, candidate_id)]
+            for row, view in store.sessions_of(
+                session, candidate_id, include_private=bool(principal and principal.is_self(candidate_id))
+            )]
 
 
 @router.post("/{session_id}/telemetry")

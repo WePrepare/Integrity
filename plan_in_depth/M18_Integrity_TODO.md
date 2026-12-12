@@ -21,6 +21,24 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 
 ---
 
+### 2026-12-12 — audit of the nine partial requirements
+
+| Requirement | What is working and what still needs to ship |
+|---|---|
+| FR-18.1 Modes | Standalone mode and consent gates work. Self-assessed records are now visible only to the student, including in session lists. Verify mode selection and lifecycle in the host modules. |
+| FR-18.3 Recording indicator | The standalone component exists. Mount it throughout a consented proctored session in a host module and verify start, stop and resume. |
+| FR-18.4 Probe collapse | Detection, evidence and a service endpoint exist. M06 must submit completed depth-0/depth-2 ladders. |
+| FR-18.5 Focus duration | The browser collector and backend work. Attestations now count a retried blur once and use measured focus-return times. Mount and verify the collector in a host. |
+| FR-18.6 Paste classification | The M18 service classifies scaffold, internal and external pastes. M07 must pass the pasted text and editor context to M18 and handle the returned follow-up. |
+| FR-18.7 Latency | The service uses a difficulty-conditioned personal baseline. M06 must send measured start delays and difficulty. |
+| FR-18.9 Near duplicates | The service compares against supplied references. M06 needs an approved reference source from M05 and must submit the answer and references. |
+| FR-18.15 Re-probe | Detection can suggest a follow-up and there is a pure resolution helper. The host must ask it, and the backend must accept and persist the outcome. |
+| FR-18.20 Retention/deletion | On-request deletion already voids the live attestation. Automatic expiry awaits an approved retention period, and institutional notification is outstanding. |
+
+The first eight requirements can advance with browser events, text, or existing interview data. The ninth needs a policy decision for signal and evidence expiry. M12 is relevant to the separate visual requirements and raw-media retention.
+
+Also corrected the FR-18.13 band floor: a live low-severity flag now yields at least minor anomalies even when its confidence is below 1.
+
 ### 2026-12-08 — the screens
 
 - `Frontend/frontend_M18_Integrity` (:5218): self-check, consent, recording bar, session report with attestation,
@@ -29,7 +47,6 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 - Design: `docs/superpowers/specs/2026-12-08-integrity-screens-design.md`. The consent screen lists only what is
   watched, not the camera and audio in the spec's mock-up.
 - Not done: mounting in Platform_Shell; no module wraps its screen yet; no browser paste detection.
-- Found: `bands.py` calls a session with one low flag `clean`, while spec 6.9 says clean means nothing above info.
 
 ### 2026-12-07 — CI
 

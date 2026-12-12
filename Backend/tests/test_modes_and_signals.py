@@ -42,6 +42,7 @@ def test_bands_are_graded_and_gated_signals_are_suppressed():
     assert bands.band_for([]) == "clean"
     assert bands.band_for([signal("medium", gated=True)] * 5) == "clean"
     assert bands.band_for([signal("low")]) == "minor_anomalies"
+    assert bands.band_for([signal("low", confidence=0.5)]) == "minor_anomalies"
     assert bands.band_for([signal("high")] * 2) == "strong_anomalies"
 
 

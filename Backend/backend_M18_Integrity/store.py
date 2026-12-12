@@ -7,7 +7,7 @@ from ai_core.timeutil import utcnow
 from sqlmodel import Session, delete, select
 
 from . import appeals as rules
-from . import attestation, latency, modes
+from . import attestation, latency, modes, telemetry
 from .bands import band_for
 from .escalation import escalating
 from .models import IntegritySignal, SessionIntegrity
@@ -108,10 +108,18 @@ def attest(db: Session, row: M18Session):
     """What we can and cannot say about this session (spec 6.10). Built fresh each time from what is stored."""
     covered = db.exec(select(M18Coverage).where(M18Coverage.session_id == row.id)).all()
     monitored = frozenset(c.collector for c in covered)
-    blurs = [e for e in db.exec(select(M18Event).where(M18Event.session_id == row.id, M18Event.kind == "blur")).all()]
-    known = tuple(int(e.duration_ms) for e in blurs if e.duration_ms is not None)
+    focus_events = db.exec(
+        select(M18Event).where(M18Event.session_id == row.id, M18Event.kind.in_(("blur", "focus")))
+    ).all()
+    # A request can be retried after it was stored. An absence has one start time in the session.
+    blur_starts = {event.at_ms for event in focus_events if event.kind == "blur"}
+    measured = dict(telemetry.blur_durations([
+        {"kind": event.kind, "at_ms": event.at_ms, "duration_ms": event.duration_ms}
+        for event in focus_events
+    ]))
     signals = tuple(_signal(r) for r in db.exec(select(M18Signal).where(M18Signal.session_id == row.id)).all())
-    facts = attestation.Facts(row.id, monitored, known, len(blurs) - len(known), row.reprobes_issued,
+    facts = attestation.Facts(row.id, monitored, tuple(measured.values()), len(blur_starts - measured.keys()),
+                              row.reprobes_issued,
                               row.reprobes_passed, signals)
     return attestation.build(facts, utcnow())
 
@@ -151,10 +159,12 @@ def view(db: Session, row: M18Session, *, disclose: bool) -> SessionIntegrity:
                             disclosed_to_student_at=row.disclosed_to_student_at)
 
 
-def sessions_of(db: Session, candidate_id: str) -> list[tuple[M18Session, SessionIntegrity]]:
+def sessions_of(db: Session, candidate_id: str, *, include_private: bool) -> list[tuple[M18Session, SessionIntegrity]]:
     """This student's stored sessions, newest first. Listing is not disclosure: nothing is stamped."""
-    rows = db.exec(select(M18Session).where(M18Session.candidate_id == candidate_id)
-                   .order_by(M18Session.created_at.desc())).all()  # type: ignore[attr-defined]
+    query = select(M18Session).where(M18Session.candidate_id == candidate_id)
+    if not include_private:
+        query = query.where(M18Session.mode == "proctored")
+    rows = db.exec(query.order_by(M18Session.created_at.desc())).all()  # type: ignore[attr-defined]
     return [(row, view(db, row, disclose=False)) for row in rows]
 
 

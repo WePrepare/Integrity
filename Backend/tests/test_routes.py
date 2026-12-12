@@ -115,12 +115,25 @@ def test_probe_ladders_need_the_service_secret(client):
 
 @pytest.mark.gate
 def test_disclosure_is_stamped_when_the_student_first_reads_their_own_record(client):
-    sid = open_(client, "self_assessed").json()["session_id"]
+    sid = open_(client, "proctored", consent=True).json()["session_id"]
     admin = {"X-Role": "admin", "X-Candidate-Id": "admin-1"}
     assert client.get(f"/v1/integrity/{sid}", headers=admin).json()["disclosed_to_student_at"] is None
     first = client.get(f"/v1/integrity/{sid}", headers=student(RIYA)).json()["disclosed_to_student_at"]
     assert first is not None
     assert client.get(f"/v1/integrity/{sid}", headers=student(RIYA)).json()["disclosed_to_student_at"] == first
+
+
+@pytest.mark.gate
+def test_self_assessed_sessions_are_private_even_from_an_admin(client):
+    private = open_(client, "self_assessed").json()["session_id"]
+    shared = open_(client, "proctored", consent=True).json()["session_id"]
+    admin = {"X-Role": "admin", "X-Candidate-Id": "admin-1"}
+    assert client.get(f"/v1/integrity/{private}", headers=admin).status_code == 403
+    url = f"/v1/integrity/candidates/{RIYA}/sessions"
+    admin_ids = {row["session_id"] for row in client.get(url, headers=admin).json()}
+    student_ids = {row["session_id"] for row in client.get(url, headers=student(RIYA)).json()}
+    assert shared in admin_ids and private not in admin_ids
+    assert private in student_ids
 
 
 @pytest.mark.gate
