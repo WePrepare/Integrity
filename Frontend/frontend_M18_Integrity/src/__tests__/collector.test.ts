@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { startCollector, type AwayEvent } from "../collector";
 
-function page() {
+function page(defer: (fn: () => void) => void = (fn) => fn()) {
   const window = new EventTarget();
   const document = Object.assign(new EventTarget(), { hidden: false, focused: true, hasFocus: () => document.focused });
   let t = 10_000;
@@ -14,7 +14,7 @@ function page() {
     watched: { window, document },
     now: () => t,
     startedAt: 10_000,
-    defer: (fn) => fn(),
+    defer,
     send: async (events) => {
       if (failing) throw new TypeError("offline");
       sent.push(events);
@@ -91,6 +91,17 @@ describe("collector", () => {
     p.back();
     await settle();
     expect(p.sent).toEqual([[{ kind: "blur", at_ms: 4_000, duration_ms: 2_000 }]]);
+  });
+
+  it("ignores a deferred focus check after the host has unmounted", async () => {
+    const deferred: (() => void)[] = [];
+    const p = page((fn) => deferred.push(fn));
+    p.leave();
+    await p.collector.stop();
+    deferred.forEach((fn) => fn());
+    p.at(5_000);
+    await p.collector.stop();
+    expect(p.sent).toEqual([]);
   });
 
   it("does not report a flicker of under a second", async () => {

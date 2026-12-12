@@ -6,7 +6,7 @@
 
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
-import { ErrorNote, Spinner, detailOf } from "@ai/core";
+import { Button, ErrorNote, Spinner, detailOf } from "@ai/core";
 
 import { openSession, sendEvents } from "../api";
 import { startCollector } from "../collector";
@@ -41,17 +41,19 @@ export function tabStore(): Store {
 export function IntegritySession({
   candidateId,
   mode,
+  scope,
   pasteWatched = false,
   onDecline,
   children,
 }: {
   candidateId: string;
   mode: Mode;
+  scope?: string;
   pasteWatched?: boolean;
   onDecline: () => void;
   children: ReactNode | ((end: End) => ReactNode);
 }) {
-  const [live, setLive] = useState<Live | null>(() => (mode === "practice" ? null : loadLive(tabStore(), candidateId, mode)));
+  const [live, setLive] = useState<Live | null>(() => (mode === "practice" ? null : loadLive(tabStore(), candidateId, mode, scope)));
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const collector = useRef<ReturnType<typeof startCollector> | null>(null);
@@ -59,8 +61,12 @@ export function IntegritySession({
 
   const open = useCallback(() => {
     setError(null);
-    startLive({ candidateId, mode, consent, pasteWatched, post: openSession, now: Date.now, store: tabStore() }).then(setLive, setError);
-  }, [candidateId, mode, consent, pasteWatched]);
+    startLive({ candidateId, mode, scope, consent, pasteWatched, post: openSession, now: Date.now, store: tabStore() })
+      .then((started) => {
+        if (started) setLive(started);
+        else setError(new Error("The integrity service did not start collecting."));
+      }, setError);
+  }, [candidateId, mode, scope, consent, pasteWatched]);
 
   useEffect(() => {
     if (!live && ready) open();
@@ -81,7 +87,7 @@ export function IntegritySession({
   const end: End = async () => {
     if (!live) return null;
     const allSent = (await collector.current?.stop()) ?? true;
-    clearLive(tabStore(), candidateId, mode);
+    clearLive(tabStore(), candidateId, mode, scope);
     return { sessionId: live.sessionId, allSent };
   };
 
@@ -93,7 +99,10 @@ export function IntegritySession({
       return <ProctoringConsent pasteWatched={pasteWatched} onAccept={() => setConsent(true)} onDecline={onDecline} />;
     }
     return error ? (
-      <ErrorNote message="The session could not be started." detail={detailOf(error, "The integrity service did not answer.")} onRetry={open} />
+      <div className="space-y-3">
+        <ErrorNote message="The session could not be started." detail={detailOf(error, "The integrity service did not answer.")} onRetry={open} />
+        <Button variant="secondary" onClick={onDecline}>Go back</Button>
+      </div>
     ) : (
       <Spinner label="Starting the session" />
     );

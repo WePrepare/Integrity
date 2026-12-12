@@ -37,6 +37,8 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 
 The first eight requirements can advance with browser events, text, or existing interview data. The ninth needs a policy decision for signal and evidence expiry. M12 is relevant to the separate visual requirements and raw-media retention.
 
+The M06 and Platform Shell integration branches now mount the mode picker and this module's consent, indicator and focus collector around the interview room. The host session ID scopes the Integrity record. Keep FR-18.1, FR-18.3 and FR-18.5 partial until the three changes land together and a browser session against the running services verifies consent, refresh, focus loss and interview end.
+
 Also corrected the FR-18.13 band floor: a live low-severity flag now yields at least minor anomalies even when its confidence is below 1.
 
 ### 2026-12-08 — the screens
