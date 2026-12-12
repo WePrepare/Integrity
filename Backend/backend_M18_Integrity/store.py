@@ -12,7 +12,16 @@ from . import attestation, latency, modes, probe, telemetry
 from .bands import band_for
 from .escalation import escalating
 from .models import IntegritySignal, SessionIntegrity
-from .tables import M18Appeal, M18Coverage, M18Event, M18Latency, M18ReprobeOutcome, M18Session, M18Signal
+from .tables import (
+    M18Appeal,
+    M18Coverage,
+    M18Event,
+    M18InterviewLink,
+    M18Latency,
+    M18ReprobeOutcome,
+    M18Session,
+    M18Signal,
+)
 
 
 class ConsentRequired(Exception):
@@ -92,6 +101,18 @@ def record_latency(db: Session, row: M18Session, *, turn_id: uuid.UUID, at_ms: i
     if signal is None:
         return None, False
     return add_signal(db, row, signal)
+
+
+def link_interview(db: Session, row: M18Session, interview_id: uuid.UUID) -> None:
+    db.add(M18InterviewLink(session_id=row.id, interview_id=interview_id))
+    db.commit()
+
+
+def matches_interview(db: Session, row: M18Session, candidate_id: str | None, interview_id: uuid.UUID | None) -> bool:
+    link = db.get(M18InterviewLink, row.id)
+    if link is None:
+        return candidate_id is None and interview_id is None
+    return candidate_id == row.candidate_id and interview_id == link.interview_id
 
 
 def declare_coverage(db: Session, row: M18Session, collectors: list[str]) -> None:
@@ -214,6 +235,7 @@ def erase(db: Session, row: M18Session) -> None:
     db.exec(delete(M18Event).where(M18Event.session_id == row.id))
     db.exec(delete(M18Latency).where(M18Latency.session_id == row.id))
     db.exec(delete(M18Coverage).where(M18Coverage.session_id == row.id))
+    db.exec(delete(M18InterviewLink).where(M18InterviewLink.session_id == row.id))
     db.exec(delete(M18ReprobeOutcome).where(M18ReprobeOutcome.session_id == row.id))
     db.exec(delete(M18Signal).where(M18Signal.session_id == row.id))
     db.delete(row)

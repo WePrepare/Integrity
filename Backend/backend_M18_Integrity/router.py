@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
 from ai_core.guard import require_candidate, require_role
@@ -44,6 +45,7 @@ MAX_BATCH = 500
 
 
 class SessionIn(BaseModel):
+    host_interview_id: uuid.UUID | None = None
     candidate_id: str
     mode: Mode
     consent: bool = Field(default=False, description="the student agreed on the consent screen (proctored only)")
@@ -64,6 +66,7 @@ class TelemetryIn(BaseModel):
 
 
 class QuoteIn(BaseModel):
+    recorded_at: datetime | None = None
     turn_id: uuid.UUID
     text: str = Field(min_length=1, max_length=2000)
     t_start_ms: int = Field(ge=0)
@@ -71,6 +74,8 @@ class QuoteIn(BaseModel):
 
 
 class ProbeLadderIn(BaseModel):
+    candidate_id: str | None = None
+    host_interview_id: uuid.UUID | None = None
     session_id: uuid.UUID
     concept: str
     depth_0_score: float = Field(ge=0, le=5)
@@ -96,6 +101,8 @@ def open_session(body: SessionIn, session: SessionDep, principal: PrincipalDep) 
         raise HTTPException(status_code=409, detail="A proctored session needs the student's consent first.") from None
     if row is not None and body.collectors:
         store.declare_coverage(session, row, body.collectors)
+    if row is not None and body.host_interview_id is not None:
+        store.link_interview(session, row, body.host_interview_id)
     p = policy(body.mode)
     return {"session_id": str(row.id) if row else str(uuid.uuid4()), "mode": body.mode,
             # The client instantiates its collectors only when this is true: in practice there is nothing to leak.
@@ -295,10 +302,18 @@ def probe_ladder(body: ProbeLadderIn, session: SessionDep, response: Response) -
         # A practice session has no row by design. Say so, so M06 need not know the mode.
         response.status_code = 202
         return {"stored": False, "reason": "No data is kept for this session."}
+    if not store.matches_interview(session, row, body.candidate_id, body.host_interview_id):
+        raise HTTPException(status_code=404, detail="No Integrity session for this interview.")
+    if body.host_interview_id is not None and any(
+        quote.recorded_at is None or rules.aware(quote.recorded_at) < rules.aware(row.created_at)
+        for quote in (body.depth_0, body.depth_2)
+    ):
+        response.status_code = 202
+        return {"stored": False, "reason": "The ladder predates Integrity collection."}
     ladder = probe.ProbeLadderState(
         session_id=body.session_id, concept=body.concept, depth_0_score=body.depth_0_score,
-        depth_2_score=body.depth_2_score, depth_0=probe.Quote(**body.depth_0.model_dump()),
-        depth_2=probe.Quote(**body.depth_2.model_dump()), at_turn=body.at_turn)
+        depth_2_score=body.depth_2_score, depth_0=probe.Quote(**body.depth_0.model_dump(exclude={"recorded_at"})),
+        depth_2=probe.Quote(**body.depth_2.model_dump(exclude={"recorded_at"})), at_turn=body.at_turn)
     signal = probe.detect_probe_collapse(ladder)
     if signal is None:
         response.status_code = 200
@@ -306,10 +321,12 @@ def probe_ladder(body: ProbeLadderIn, session: SessionDep, response: Response) -
     saved, created = store.add_signal(session, row, signal)
     response.status_code = 201 if created else 200
     return {"stored": created, "signal": saved.model_dump(mode="json") if saved else None,
-            "reprobe_at_turn": probe.reprobe_turn(body.at_turn, 0.5) if created else None}
+            "reprobe_at_turn": probe.reprobe_turn(body.at_turn, 0.5) if saved and saved.resolution == "open" else None}
 
 
 class ReprobeOutcomeIn(BaseModel):
+    candidate_id: str | None = None
+    host_interview_id: uuid.UUID | None = None
     session_id: uuid.UUID
     signal_id: uuid.UUID
     answered_well: bool
@@ -318,7 +335,7 @@ class ReprobeOutcomeIn(BaseModel):
 @router.post("/reprobe-outcomes", dependencies=[Depends(require_service)])
 def reprobe_outcome(body: ReprobeOutcomeIn, session: SessionDep) -> dict:
     row = store.get(session, body.session_id)
-    if row is None:
+    if row is None or not store.matches_interview(session, row, body.candidate_id, body.host_interview_id):
         raise HTTPException(status_code=404, detail="No follow-up for this session.")
     try:
         gap = store.record_reprobe(session, row, body.signal_id, answered_well=body.answered_well)

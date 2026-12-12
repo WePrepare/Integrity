@@ -13,6 +13,7 @@ export interface Live {
 export type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 export interface OpenBody {
+  host_interview_id?: string;
   candidate_id: string;
   mode: Mode;
   consent: boolean;
@@ -33,7 +34,7 @@ export interface StartOptions {
 }
 
 const key = (candidateId: string, mode: Mode, scope?: string) =>
-  scope ? `m18:live:${candidateId}:${mode}:${scope}` : `m18:live:${candidateId}:${mode}`;
+  scope ? `m18:interview:${candidateId}:${mode}:${scope}` : `m18:live:${candidateId}:${mode}`;
 const opening = new Map<string, Promise<Live | null>>();
 
 export function loadLive(store: Store, candidateId: string, mode: Mode, scope?: string): Live | null {
@@ -63,6 +64,7 @@ export function startLive(o: StartOptions): Promise<Live | null> {
   const started = o
     .post({
       candidate_id: o.candidateId,
+      ...(o.scope ? { host_interview_id: o.scope } : {}),
       mode: o.mode,
       consent: o.mode === "proctored",
       collectors: o.pasteWatched ? ["focus", "paste_editor"] : ["focus"],

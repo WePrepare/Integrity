@@ -27,17 +27,19 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 |---|---|
 | FR-18.1 Modes | Standalone mode and consent gates work. Self-assessed records are now visible only to the student, including in session lists. Verify mode selection and lifecycle in the host modules. |
 | FR-18.3 Recording indicator | The standalone component exists. Mount it throughout a consented proctored session in a host module and verify start, stop and resume. |
-| FR-18.4 Probe collapse | Detection, evidence and a service endpoint exist. M06 must submit completed depth-0/depth-2 ladders. |
+| FR-18.4 Probe collapse | M06 submits a completed depth-0/depth-2 ladder when the opening answer is judged correct and the deeper answer is an explicit give-up or a fundamental error. M18 checks the linked interview and accepts only evidence recorded after collection began. |
 | FR-18.5 Focus duration | The browser collector and backend work. Attestations now count a retried blur once and use measured focus-return times. Mount and verify the collector in a host. |
 | FR-18.6 Paste classification | The M18 service classifies scaffold, internal and external pastes. M07 must pass the pasted text and editor context to M18 and handle the returned follow-up. |
 | FR-18.7 Latency | The service uses a difficulty-conditioned personal baseline. M06 must send measured start delays and difficulty. |
 | FR-18.9 Near duplicates | The service compares against supplied references. M06 needs an approved reference source from M05 and must submit the answer and references. |
-| FR-18.15 Re-probe | Detection suggests a follow-up. The service-only `POST /v1/integrity/reprobe-outcomes` records the outcome once and updates the student's record. M06 still needs to ask the follow-up and send the outcome. |
+| FR-18.15 Re-probe | M06 asks a separate follow-up in the scheduled turn window and sends its assessed outcome to M18. The service-only `POST /v1/integrity/reprobe-outcomes` records the outcome once and updates the student's Integrity record. The supplemental answer stays out of interview scoring. |
 | FR-18.20 Retention/deletion | On-request deletion already voids the live attestation. Automatic expiry awaits an approved retention period, and institutional notification is outstanding. |
 
 The first eight requirements can advance with browser events, text, or existing interview data. The ninth needs a policy decision for signal and evidence expiry. M12 is relevant to the separate visual requirements and raw-media retention.
 
 The M06 and Platform Shell integration branches now mount the mode picker and this module's consent, indicator and focus collector around the interview room. The host session ID scopes the Integrity record. Keep FR-18.1, FR-18.3 and FR-18.5 partial until the three changes land together and a browser session against the running services verifies consent, refresh, focus loss and interview end.
+
+The opt-in M06 cross-service test uses the real M18 HTTP API and checks both a cleared flag and a recorded knowledge gap, with repeat submissions and no M13 evaluation. Set `M18_TEST_BACKEND` to the Integrity `Backend` directory to run `test_integrity_flow.py` from M06. M06 uses `M18_BASE_URL` when M18 is served away from `http://127.0.0.1:8118`.
 
 Also corrected the FR-18.13 band floor: a live low-severity flag now yields at least minor anomalies even when its confidence is below 1.
 

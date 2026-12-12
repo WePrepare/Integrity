@@ -113,6 +113,21 @@ def test_probe_ladders_need_the_service_secret(client):
     assert client.post("/v1/integrity/probe-ladders", json=ladder(sid), headers=student(RIYA)).status_code in (401, 403)
 
 
+def test_host_ladder_requires_correct_interview_and_post_consent_answers(client):
+    host = str(uuid.uuid4())
+    opened = client.post("/v1/integrity/sessions", headers=student(RIYA), json={
+        "candidate_id": RIYA, "mode": "proctored", "consent": True, "host_interview_id": host,
+    })
+    sid = opened.json()["session_id"]
+    body = {**ladder(sid), "candidate_id": RIYA, "host_interview_id": host}
+    url = "/v1/integrity/probe-ladders"
+    assert client.post(url, headers=SERVICE, json={**body, "host_interview_id": str(uuid.uuid4())}).status_code == 404
+    body["depth_0"]["recorded_at"] = "2000-01-01T00:00:00Z"
+    body["depth_2"]["recorded_at"] = "2000-01-01T00:01:00Z"
+    assert client.post(url, headers=SERVICE, json=body).status_code == 202
+    assert client.get(f"/v1/integrity/{sid}", headers=student(RIYA)).json()["signals"] == []
+
+
 @pytest.mark.parametrize("answered_well", [True, False])
 def test_service_records_a_followup_once_and_deletion_erases_it(client, answered_well):
     sid = open_(client, "proctored", consent=True).json()["session_id"]

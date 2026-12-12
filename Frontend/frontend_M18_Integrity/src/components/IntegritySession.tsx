@@ -51,7 +51,7 @@ export function IntegritySession({
   scope?: string;
   pasteWatched?: boolean;
   onDecline: () => void;
-  children: ReactNode | ((end: End) => ReactNode);
+  children: ReactNode | ((end: End, integritySessionId: string | null) => ReactNode);
 }) {
   const [live, setLive] = useState<Live | null>(() => (mode === "practice" ? null : loadLive(tabStore(), candidateId, mode, scope)));
   const [consent, setConsent] = useState(false);
@@ -91,7 +91,7 @@ export function IntegritySession({
     return { sessionId: live.sessionId, allSent };
   };
 
-  const content = () => (typeof children === "function" ? children(end) : children);
+  const content = () => (typeof children === "function" ? children(end, live?.sessionId ?? null) : children);
 
   if (mode === "practice") return <>{content()}</>;
   if (!live) {

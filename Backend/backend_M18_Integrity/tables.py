@@ -43,6 +43,13 @@ class M18Signal(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class M18InterviewLink(SQLModel, table=True):
+    __tablename__ = "m18_interview_link"
+
+    session_id: uuid.UUID = Field(primary_key=True, foreign_key="m18_session.id")
+    interview_id: uuid.UUID
+
+
 class M18ReprobeOutcome(SQLModel, table=True):
     """One recorded follow-up outcome per Integrity signal."""
 
