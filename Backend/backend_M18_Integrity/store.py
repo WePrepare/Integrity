@@ -4,14 +4,15 @@ from __future__ import annotations
 import uuid
 
 from ai_core.timeutil import utcnow
-from sqlmodel import Session, delete, select
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, delete, select, update
 
 from . import appeals as rules
-from . import attestation, latency, modes, telemetry
+from . import attestation, latency, modes, probe, telemetry
 from .bands import band_for
 from .escalation import escalating
 from .models import IntegritySignal, SessionIntegrity
-from .tables import M18Appeal, M18Coverage, M18Event, M18Latency, M18Session, M18Signal
+from .tables import M18Appeal, M18Coverage, M18Event, M18Latency, M18ReprobeOutcome, M18Session, M18Signal
 
 
 class ConsentRequired(Exception):
@@ -168,12 +169,52 @@ def sessions_of(db: Session, candidate_id: str, *, include_private: bool) -> lis
     return [(row, view(db, row, disclose=False)) for row in rows]
 
 
+class ReprobeConflict(Exception):
+    pass
+
+
+def record_reprobe(db: Session, row: M18Session, signal_id: uuid.UUID, *, answered_well: bool) -> bool | None:
+    """Record the first outcome. A same-outcome retry returns the same result."""
+    signal = db.get(M18Signal, signal_id)
+    if not _may_keep(row) or signal is None or signal.session_id != row.id:
+        return None
+    previous = db.get(M18ReprobeOutcome, signal_id)
+    if previous is None:
+        if (signal.kind not in ("probe_collapse", "external_paste", "near_duplicate")
+                or signal.quality_gated or signal.resolution != "open"
+                or signal.action_taken not in ("re_probe_scheduled", "human_review")):
+            raise ReprobeConflict("This flag has no open follow-up.")
+        db.add(M18ReprobeOutcome(signal_id=signal_id, session_id=row.id, answered_well=answered_well))
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            previous = db.get(M18ReprobeOutcome, signal_id)
+            if previous is None:
+                raise
+        else:
+            resolved, knowledge_gap = probe.resolve_reprobe(_signal(signal), answered_well=answered_well)
+            signal.resolution = resolved.resolution
+            signal.severity = resolved.severity
+            if answered_well:
+                signal.action_taken = "noted"
+                db.exec(update(M18Session).where(M18Session.id == row.id)
+                        .values(reprobes_passed=M18Session.reprobes_passed + 1))
+            db.add(signal)
+            _escalate(db, row)
+            return knowledge_gap
+    if previous.answered_well != answered_well:
+        raise ReprobeConflict("A different outcome was already recorded for this follow-up.")
+    return not previous.answered_well
+
+
 def erase(db: Session, row: M18Session) -> None:
     """Deletion on request (FR-18.20): signals, events and the session itself."""
     db.exec(delete(M18Appeal).where(M18Appeal.session_id == row.id))
     db.exec(delete(M18Event).where(M18Event.session_id == row.id))
     db.exec(delete(M18Latency).where(M18Latency.session_id == row.id))
     db.exec(delete(M18Coverage).where(M18Coverage.session_id == row.id))
+    db.exec(delete(M18ReprobeOutcome).where(M18ReprobeOutcome.session_id == row.id))
     db.exec(delete(M18Signal).where(M18Signal.session_id == row.id))
     db.delete(row)
     db.commit()

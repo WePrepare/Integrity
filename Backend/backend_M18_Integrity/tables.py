@@ -43,6 +43,16 @@ class M18Signal(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class M18ReprobeOutcome(SQLModel, table=True):
+    """One recorded follow-up outcome per Integrity signal."""
+
+    __tablename__ = "m18_reprobe_outcome"
+
+    signal_id: uuid.UUID = Field(primary_key=True, foreign_key="m18_signal.id")
+    session_id: uuid.UUID = Field(index=True, foreign_key="m18_session.id")
+    answered_well: bool
+
+
 class M18Event(SQLModel, table=True):
     """Raw client telemetry (blur, focus, paste). Kept only while the mode allows it; deleted with the session."""
 

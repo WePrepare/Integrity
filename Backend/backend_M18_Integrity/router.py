@@ -11,6 +11,7 @@
     GET    /v1/integrity/appeals/queue             pending appeals, oldest first (admin)
     POST   /v1/integrity/appeals/{appeal_id}/resolve  decide one, with a reason the student reads (admin)
     POST   /v1/integrity/probe-ladders             a closed probe ladder, from M06 (service secret only)
+    POST   /v1/integrity/reprobe-outcomes          a completed follow-up (service secret only)
     POST   /v1/integrity/answers                   how long an answer took to start, from M06 (service secret only)
     POST   /v1/integrity/duplicates                an answer checked against known answers, from M06 (service only)
     POST   /v1/integrity/pastes                    a paste in the code editor, from M07 (service secret only)
@@ -306,3 +307,23 @@ def probe_ladder(body: ProbeLadderIn, session: SessionDep, response: Response) -
     response.status_code = 201 if created else 200
     return {"stored": created, "signal": saved.model_dump(mode="json") if saved else None,
             "reprobe_at_turn": probe.reprobe_turn(body.at_turn, 0.5) if created else None}
+
+
+class ReprobeOutcomeIn(BaseModel):
+    session_id: uuid.UUID
+    signal_id: uuid.UUID
+    answered_well: bool
+
+
+@router.post("/reprobe-outcomes", dependencies=[Depends(require_service)])
+def reprobe_outcome(body: ReprobeOutcomeIn, session: SessionDep) -> dict:
+    row = store.get(session, body.session_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="No follow-up for this session.")
+    try:
+        gap = store.record_reprobe(session, row, body.signal_id, answered_well=body.answered_well)
+    except store.ReprobeConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if gap is None:
+        raise HTTPException(status_code=404, detail="No follow-up for this session.")
+    return {"cleared": not gap, "knowledge_gap": gap}

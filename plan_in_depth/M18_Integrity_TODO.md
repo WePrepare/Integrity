@@ -32,7 +32,7 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 | FR-18.6 Paste classification | The M18 service classifies scaffold, internal and external pastes. M07 must pass the pasted text and editor context to M18 and handle the returned follow-up. |
 | FR-18.7 Latency | The service uses a difficulty-conditioned personal baseline. M06 must send measured start delays and difficulty. |
 | FR-18.9 Near duplicates | The service compares against supplied references. M06 needs an approved reference source from M05 and must submit the answer and references. |
-| FR-18.15 Re-probe | Detection can suggest a follow-up and there is a pure resolution helper. The host must ask it, and the backend must accept and persist the outcome. |
+| FR-18.15 Re-probe | Detection suggests a follow-up. The service-only `POST /v1/integrity/reprobe-outcomes` records the outcome once and updates the student's record. M06 still needs to ask the follow-up and send the outcome. |
 | FR-18.20 Retention/deletion | On-request deletion already voids the live attestation. Automatic expiry awaits an approved retention period, and institutional notification is outstanding. |
 
 The first eight requirements can advance with browser events, text, or existing interview data. The ninth needs a policy decision for signal and evidence expiry. M12 is relevant to the separate visual requirements and raw-media retention.

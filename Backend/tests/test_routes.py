@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from backend_M18_Integrity import db
 from backend_M18_Integrity.app import app
-from backend_M18_Integrity.tables import M18Event, M18Session, M18Signal
+from backend_M18_Integrity.tables import M18Event, M18ReprobeOutcome, M18Session, M18Signal
 
 RIYA, ASHA = "riya-0001", "asha-0002"
 
@@ -111,6 +111,31 @@ def test_honest_decline_stores_nothing(client):
 def test_probe_ladders_need_the_service_secret(client):
     sid = open_(client, "self_assessed").json()["session_id"]
     assert client.post("/v1/integrity/probe-ladders", json=ladder(sid), headers=student(RIYA)).status_code in (401, 403)
+
+
+@pytest.mark.parametrize("answered_well", [True, False])
+def test_service_records_a_followup_once_and_deletion_erases_it(client, answered_well):
+    sid = open_(client, "proctored", consent=True).json()["session_id"]
+    other = open_(client, "proctored", consent=True).json()["session_id"]
+    flag = client.post("/v1/integrity/probe-ladders", json=ladder(sid), headers=SERVICE).json()["signal"]
+    url = "/v1/integrity/reprobe-outcomes"
+    body = {"session_id": sid, "signal_id": flag["id"], "answered_well": answered_well}
+    assert client.post(url, json=body, headers=student(RIYA)).status_code in (401, 403)
+    assert client.post(url, json={**body, "session_id": other}, headers=SERVICE).status_code == 404
+    for _ in range(2):
+        result = client.post(url, json=body, headers=SERVICE)
+        assert result.status_code == 200
+        assert result.json() == {"cleared": answered_well, "knowledge_gap": not answered_well}
+    assert client.post(url, json={**body, "answered_well": not answered_well}, headers=SERVICE).status_code == 409
+
+    report = client.get(f"/v1/integrity/{sid}", headers=student(RIYA)).json()
+    assert report["reprobes_issued"] == 1
+    assert report["reprobes_passed"] == int(answered_well)
+    assert report["signals"][0]["resolution"] == ("cleared_by_reprobe" if answered_well else "open")
+    assert report["band"] == ("clean" if answered_well else "minor_anomalies")
+    assert client.delete(f"/v1/integrity/{sid}", headers=student(RIYA)).status_code == 204
+    with Session(db.engine) as data:
+        assert data.get(M18ReprobeOutcome, uuid.UUID(flag["id"])) is None
 
 
 @pytest.mark.gate
