@@ -1,6 +1,6 @@
 # M18 — TODO · Integrity, Proctoring & Anti-Impersonation
 
-> **Completion: not re-measured** — the 0% below predates the build; 6 of 20 requirements are done (FR-18.2, 18.13, 18.14, 18.16, 18.17, 18.19) and 9 are partly done. Repo: `MNEMOS-PREP/Integrity`, branch `main`. The spec is written and, for several modules, reviewed; nothing is built. The requirement count is the spec's own, so this is a measure of scope ahead rather than of progress behind.
+> **Completion: 57.5%** — 8 of 20 requirements are met, 7 partly met, and 5 unstarted. This counts FR-18.4 and FR-18.15 on the local integration branches after browser verification. They are pending merge.
 >
 > _Method: `(met + ½ × partial) ÷ total`, counted from the spec, 2026-08-28. One measure applied the same way to all nineteen modules so they compare; it counts requirements, not screens or gates._
 
@@ -40,6 +40,8 @@ The first eight requirements can advance with browser events, text, or existing 
 The M06 and Platform Shell integration branches now mount the mode picker and this module's consent, indicator and focus collector around the interview room. The host session ID scopes the Integrity record. Keep FR-18.1, FR-18.3 and FR-18.5 partial until the three changes land together and a browser session against the running services verifies consent, refresh, focus loss and interview end.
 
 The opt-in M06 cross-service test uses the real M18 HTTP API and checks both a cleared flag and a recorded knowledge gap, with repeat submissions and no M13 evaluation. Set `M18_TEST_BACKEND` to the Integrity `Backend` directory to run `test_integrity_flow.py` from M06. M06 uses `M18_BASE_URL` when M18 is served away from `http://127.0.0.1:8118`.
+
+The local Platform Shell browser test used separate M06 and M18 APIs, disposable databases and a deterministic assessor. After consent, the student answered the depth-0 and depth-1 questions, gave up on depth 2, saw the supplemental follow-up three questions later and submitted it. M18 recorded one issued and one passed re-probe, cleared the flag and returned a clean band. The regular M06 transcript length was unchanged by the supplemental answer.
 
 Also corrected the FR-18.13 band floor: a live low-severity flag now yields at least minor anomalies even when its confidence is below 1.
 
@@ -107,7 +109,7 @@ Spec §4, verbatim. This is the authoritative list.
 | FR-18.1 | 🟡 Three modes: practice (no telemetry) / self-assessed / proctored | P0 |
 | FR-18.2 | ✅ Explicit consent screen before any proctored session | P0 |
 | FR-18.3 | 🟡 Persistent recording indicator during proctored sessions: built; no host module uses it yet | P0 |
-| FR-18.4 | 🟡 Probe-depth collapse as the primary integrity signal | P0 |
+| FR-18.4 | ✅ Probe-depth collapse as the primary integrity signal, verified in Platform Shell on the integration branches | P0 |
 | FR-18.5 | 🟡 Focus/blur events with durations: collected by the browser; no host module uses it yet | P0 |
 | FR-18.6 | 🟡 Paste classification: scaffold / internal / external | P0 |
 | FR-18.7 | 🟡 Response-latency anomaly vs the student's own baseline: built server side (`latency.py`, `POST /answers`, service only). Low severity at z > 2.5, only slower than their own usual, per difficulty, needs 3 prior sessions and 3 answers; nothing in practice; deleted with the session. M06 does not send start-delays yet; thresholds untuned | P1 |
@@ -118,7 +120,7 @@ Spec §4, verbatim. This is the authoritative list.
 | FR-18.12 | ⬜ Sustained reading-gaze detection (distinct from thinking-away) | P2 |
 | FR-18.13 | ✅ Graded integrity bands, never a boolean | P0 |
 | FR-18.14 | ✅ **No code path from any signal to a score** | P0 |
-| FR-18.15 | 🟡 Automatic re-probe on a mid-session signal | P0 |
+| FR-18.15 | ✅ Automatic re-probe on a mid-session signal, verified in Platform Shell on the integration branches | P0 |
 | FR-18.16 | ✅ Full disclosure of every flag to the student with evidence | P0 |
 | FR-18.17 | ✅ Appeal flow with human review | P0 |
 | FR-18.18 | ⬜ Quality gating: noisy conditions suppress signals | P0 |
