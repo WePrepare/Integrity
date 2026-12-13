@@ -13,6 +13,8 @@
     POST   /v1/integrity/probe-ladders             a closed probe ladder, from M06 (service secret only)
     POST   /v1/integrity/answers                   how long an answer took to start, from M06 (service secret only)
     POST   /v1/integrity/duplicates                an answer checked against known answers, from M06 (service only)
+    POST   /v1/integrity/reprobes                  how a re-probe went, from M06 (service secret only)
+    POST   /v1/integrity/retention/purge           erase what has outlived the retention period (service secret only)
     POST   /v1/integrity/pastes                    a paste in the code editor, from M07 (service secret only)
 """
 from __future__ import annotations
@@ -29,7 +31,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from . import appeals as rules
-from . import db, latency, neardup, paste, probe, store
+from . import config, db, latency, neardup, paste, probe, store
 from . import telemetry as telemetry_mod
 from .access import enforce_access
 from .models import Mode, SessionIntegrity
@@ -99,6 +101,7 @@ def open_session(body: SessionIn, session: SessionDep, principal: PrincipalDep) 
     return {"session_id": str(row.id) if row else str(uuid.uuid4()), "mode": body.mode,
             # The client instantiates its collectors only when this is true: in practice there is nothing to leak.
             "collecting": p.collects_telemetry, "recording_indicator": body.mode == "proctored",
+            "kept_for_days": config.RETENTION_DAYS if p.stores_signals else 0,
             "visible_to_institution": p.visible_to_institution}
 
 
@@ -304,3 +307,29 @@ def probe_ladder(body: ProbeLadderIn, session: SessionDep, response: Response) -
     response.status_code = 201 if created else 200
     return {"stored": created, "signal": saved.model_dump(mode="json") if saved else None,
             "reprobe_at_turn": probe.reprobe_turn(body.at_turn, 0.5) if created else None}
+
+
+class ReprobeIn(BaseModel):
+    session_id: uuid.UUID
+    signal_id: uuid.UUID
+    explained: bool = Field(description="the student walked through it well: whether, never how well")
+
+
+@router.post("/reprobes", dependencies=[Depends(require_service)])
+def reprobe_outcome(body: ReprobeIn, session: SessionDep, response: Response) -> dict:
+    """An explained re-probe closes the flag rather than leaving a permanent mark (spec 2.3). Not explained changes
+    nothing by itself: the flag stays open for a person to read."""
+    row = store.get(session, body.session_id)
+    if row is None:
+        response.status_code = 202
+        return {"result": "not_kept", "reason": "No data is kept for this session."}
+    result, signal = store.record_reprobe(session, row, body.signal_id, body.explained)
+    if result == "unknown_signal":
+        raise HTTPException(status_code=404, detail="No flag with that id in this session.")
+    return {"result": result, "signal": signal.model_dump(mode="json") if signal else None}
+
+
+@router.post("/retention/purge", dependencies=[Depends(require_service)])
+def purge(session: SessionDep) -> dict:
+    """For a scheduler. Sessions past the retention period are erased; one with an appeal still pending is held."""
+    return store.purge_expired(session)
