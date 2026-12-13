@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timedelta
 
 from ai_core.timeutil import utcnow
 from sqlmodel import Session, delete, select
 
 from . import appeals as rules
-from . import attestation, latency, modes
+from . import attestation, config, latency, modes
 from .bands import band_for
 from .escalation import escalating
 from .models import IntegritySignal, SessionIntegrity
@@ -167,6 +168,48 @@ def erase(db: Session, row: M18Session) -> None:
     db.exec(delete(M18Signal).where(M18Signal.session_id == row.id))
     db.delete(row)
     db.commit()
+
+
+def purge_expired(db: Session, *, now: datetime | None = None, days: int | None = None) -> dict:
+    """Retention (FR-18.20): erase sessions older than the retention period, signals, events and all.
+
+    A session with an appeal still waiting is kept until the appeal is decided: the student has a right to an outcome,
+    and expiring the record would silently end it. Returns how many were erased and how many were held back."""
+    keep = config.RETENTION_DAYS if days is None else days
+    cutoff = (now or utcnow()) - timedelta(days=keep)
+    old = db.exec(select(M18Session).where(M18Session.created_at < cutoff)).all()
+    erased = held = 0
+    for row in old:
+        if db.exec(select(M18Appeal).where(M18Appeal.session_id == row.id, M18Appeal.status == "pending")).first():
+            held += 1
+            continue
+        erase(db, row)
+        erased += 1
+    return {"erased": erased, "held_for_appeal": held, "retention_days": keep}
+
+
+def record_reprobe(db: Session, row: M18Session, signal_id: uuid.UUID,
+                   explained: bool) -> tuple[str, IntegritySignal | None]:
+    """M06 reports how a re-probe went (spec 6.8). Explained well clears the flag, so it stops counting toward the
+    band and toward escalation; not explained leaves it open, and only a person decides what that means (FR-18.14).
+    Returns (what happened, the signal)."""
+    sig = db.get(M18Signal, signal_id)
+    if sig is None or sig.session_id != row.id:
+        return "unknown_signal", None
+    if not _may_keep(row):
+        return "not_kept", None
+    if sig.resolution not in (None, "open"):
+        return "already_resolved", _signal(sig)
+    if explained:
+        sig.resolution = "cleared_by_reprobe"
+        row.reprobes_passed += 1
+        db.add(row)
+        db.add(sig)
+        db.commit()
+        _escalate(db, row)
+        db.refresh(sig)
+        return "cleared", _signal(sig)
+    return "left_open", _signal(sig)
 
 
 class AppealRefused(Exception):
