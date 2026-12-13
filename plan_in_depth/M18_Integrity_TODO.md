@@ -21,6 +21,21 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 
 ---
 
+### 2026-12-13 — host signals and retention
+
+- `POST /v1/integrity/reprobes` (service only): M06 reports whether a re-probe was explained. Explained clears the flag
+  (`cleared_by_reprobe`), counts in `reprobes_passed`, and lifts a human review it alone justified. Not explained
+  changes nothing: no escalation, no penalty. Before this, nothing ever cleared a flag or raised `reprobes_passed`.
+- `backend_M18_Integrity/client.py`: `IntegrityClient`, what M06 and M07 import to send ladders, start-delays,
+  duplicates, pastes and re-probe outcomes. Best-effort: an unreachable M18 returns `None` and never breaks the host.
+  The hosts themselves are not changed here; they live in their own repos.
+- Retention (FR-18.20): `M18_RETENTION_DAYS` (default 180, spec 15.3 proposal, **still needs ethics sign-off**).
+  `POST /v1/integrity/retention/purge` (service only, for a scheduler) erases expired sessions with everything under
+  them. A session with an appeal pending is held until it is decided. Nothing calls the purge on a schedule yet.
+  Opening a session now says `kept_for_days`; the screens do not show it yet.
+- Recording bar now disappears when `end()` is called: it said Recording after collection had stopped.
+- Not done: EC-18.15 notifying the placement cell of a deletion; browser paste detection; a scheduler for the purge.
+
 ### 2026-12-08 — the screens
 
 - `Frontend/frontend_M18_Integrity` (:5218): self-check, consent, recording bar, session report with attestation,
@@ -83,7 +98,7 @@ Spec §4, verbatim. This is the authoritative list.
 
 | FR | | Priority |
 |---|---|---|
-| FR-18.1 | 🟡 Three modes: practice (no telemetry) / self-assessed / proctored | P0 |
+| FR-18.1 | ✅ Three modes: gated on the server and in the browser, tested at both ends | P0 |
 | FR-18.2 | ✅ Explicit consent screen before any proctored session | P0 |
 | FR-18.3 | 🟡 Persistent recording indicator during proctored sessions: built; no host module uses it yet | P0 |
 | FR-18.4 | 🟡 Probe-depth collapse as the primary integrity signal | P0 |
@@ -97,12 +112,12 @@ Spec §4, verbatim. This is the authoritative list.
 | FR-18.12 | ⬜ Sustained reading-gaze detection (distinct from thinking-away) | P2 |
 | FR-18.13 | ✅ Graded integrity bands, never a boolean | P0 |
 | FR-18.14 | ✅ **No code path from any signal to a score** | P0 |
-| FR-18.15 | 🟡 Automatic re-probe on a mid-session signal | P0 |
+| FR-18.15 | 🟡 Automatic re-probe on a mid-session signal: signals schedule it and M06 reports the outcome (`/reprobes`); M06 sends neither yet | P0 |
 | FR-18.16 | ✅ Full disclosure of every flag to the student with evidence | P0 |
 | FR-18.17 | ✅ Appeal flow with human review | P0 |
 | FR-18.18 | ⬜ Quality gating: noisy conditions suppress signals | P0 |
 | FR-18.19 | ✅ **No AI-text classifier used as a flag source** | P0 |
-| FR-18.20 | 🟡 Signals retained per the retention policy, deletable on request | P0 |
+| FR-18.20 | 🟡 Signals retained per the retention policy, deletable on request: 180-day purge and deletion built; the period awaits ethics sign-off and nothing schedules the purge | P0 |
 
 ---
 
