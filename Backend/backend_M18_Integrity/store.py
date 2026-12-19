@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime, timedelta
 
 from ai_core.timeutil import utcnow
+from sqlalchemy import literal_column
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, delete, select, update
 
@@ -187,7 +188,11 @@ def sessions_of(db: Session, candidate_id: str, *, include_private: bool) -> lis
     query = select(M18Session).where(M18Session.candidate_id == candidate_id)
     if not include_private:
         query = query.where(M18Session.mode == "proctored")
-    rows = db.exec(query.order_by(M18Session.created_at.desc())).all()  # type: ignore[attr-defined]
+    order = [M18Session.created_at.desc()]  # type: ignore[attr-defined]
+    if db.get_bind().dialect.name == "sqlite":
+        # Several inserts can share one clock tick. UUIDs do not encode insertion order.
+        order.append(literal_column("rowid").desc())
+    rows = db.exec(query.order_by(*order)).all()
     return [(row, view(db, row, disclose=False)) for row in rows]
 
 

@@ -50,6 +50,18 @@ def test_another_student_cannot_list_them(client):
     assert listed(client, "somebody-1", asking="somebody-2").status_code == 403
 
 
+def test_same_clock_tick_keeps_newest_session_first(client):
+    cid = "tick-" + uuid.uuid4().hex
+    first = open_(client, cid, "self_assessed")
+    second = open_(client, cid, "self_assessed")
+    with Session(db.engine) as s:
+        earlier = s.get(M18Session, uuid.UUID(first))
+        later = s.get(M18Session, uuid.UUID(second))
+        later.created_at = earlier.created_at
+        s.commit()
+    assert [row["session_id"] for row in listed(client, cid).json()] == [second, first]
+
+
 def test_listing_is_not_disclosure(client):
     cid = "list-" + uuid.uuid4().hex
     sid = open_(client, cid, "self_assessed")
