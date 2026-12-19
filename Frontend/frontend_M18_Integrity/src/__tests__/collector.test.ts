@@ -122,4 +122,15 @@ describe("collector", () => {
     p.at(1_000);
     expect(await p.collector.stop()).toBe(false);
   });
+
+  it("stopping twice is harmless, as when a host calls end() and then leaves the page", async () => {
+    const p = page();
+    p.at(1_000);
+    p.leave();
+    p.at(4_000);
+    expect(await p.collector.stop()).toBe(true);
+    expect(await p.collector.stop()).toBe(true);
+    await settle();
+    expect(p.sent).toEqual([[{ kind: "blur", at_ms: 1_000, duration_ms: 3_000 }]]);
+  });
 });

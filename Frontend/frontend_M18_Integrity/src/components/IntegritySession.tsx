@@ -56,6 +56,7 @@ export function IntegritySession({
   const [live, setLive] = useState<Live | null>(() => (mode === "practice" ? null : loadLive(tabStore(), candidateId, mode, scope)));
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [over, setOver] = useState(false);
   const collector = useRef<ReturnType<typeof startCollector> | null>(null);
   const ready = mode === "self_assessed" || (mode === "proctored" && consent);
 
@@ -88,6 +89,7 @@ export function IntegritySession({
     if (!live) return null;
     const allSent = (await collector.current?.stop()) ?? true;
     clearLive(tabStore(), candidateId, mode, scope);
+    setOver(true); // nothing is watched any more, so the bar must not claim it is (FR-18.3)
     return { sessionId: live.sessionId, allSent };
   };
 
@@ -109,7 +111,7 @@ export function IntegritySession({
   }
   return (
     <>
-      {mode === "proctored" && <RecordingIndicator pasteWatched={pasteWatched} />}
+      {mode === "proctored" && !over && <RecordingIndicator pasteWatched={pasteWatched} />}
       {content()}
     </>
   );

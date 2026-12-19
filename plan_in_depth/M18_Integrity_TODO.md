@@ -1,6 +1,6 @@
 # M18 — TODO · Integrity, Proctoring & Anti-Impersonation
 
-> **Completion: 57.5%** — 8 of 20 requirements are met, 7 partly met, and 5 unstarted. This counts FR-18.4 and FR-18.15 on the local integration branches after browser verification. They are pending merge.
+> **Completion: not re-measured** — the 0% below predates the build; 6 of 20 requirements are done (FR-18.2, 18.13, 18.14, 18.16, 18.17, 18.19) and 9 are partly done. Repo: `MNEMOS-PREP/Integrity`, branch `main`. The spec is written and, for several modules, reviewed; nothing is built. The requirement count is the spec's own, so this is a measure of scope ahead rather than of progress behind.
 >
 > _Method: `(met + ½ × partial) ÷ total`, counted from the spec, 2026-08-28. One measure applied the same way to all nineteen modules so they compare; it counts requirements, not screens or gates._
 
@@ -21,29 +21,20 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 
 ---
 
-### 2026-12-12 — audit of the nine partial requirements
+### 2026-12-13 — host signals and retention
 
-| Requirement | What is working and what still needs to ship |
-|---|---|
-| FR-18.1 Modes | Standalone mode and consent gates work. Self-assessed records are now visible only to the student, including in session lists. Verify mode selection and lifecycle in the host modules. |
-| FR-18.3 Recording indicator | The standalone component exists. Mount it throughout a consented proctored session in a host module and verify start, stop and resume. |
-| FR-18.4 Probe collapse | M06 submits a completed depth-0/depth-2 ladder when the opening answer is judged correct and the deeper answer is an explicit give-up or a fundamental error. M18 checks the linked interview and accepts only evidence recorded after collection began. |
-| FR-18.5 Focus duration | The browser collector and backend work. Attestations now count a retried blur once and use measured focus-return times. Mount and verify the collector in a host. |
-| FR-18.6 Paste classification | The M18 service classifies scaffold, internal and external pastes. M07 must pass the pasted text and editor context to M18 and handle the returned follow-up. |
-| FR-18.7 Latency | The service uses a difficulty-conditioned personal baseline. M06 must send measured start delays and difficulty. |
-| FR-18.9 Near duplicates | The service compares against supplied references. M06 needs an approved reference source from M05 and must submit the answer and references. |
-| FR-18.15 Re-probe | M06 asks a separate follow-up in the scheduled turn window and sends its assessed outcome to M18. The service-only `POST /v1/integrity/reprobe-outcomes` records the outcome once and updates the student's Integrity record. The supplemental answer stays out of interview scoring. |
-| FR-18.20 Retention/deletion | On-request deletion already voids the live attestation. Automatic expiry awaits an approved retention period, and institutional notification is outstanding. |
-
-The first eight requirements can advance with browser events, text, or existing interview data. The ninth needs a policy decision for signal and evidence expiry. M12 is relevant to the separate visual requirements and raw-media retention.
-
-The M06 and Platform Shell integration branches now mount the mode picker and this module's consent, indicator and focus collector around the interview room. The host session ID scopes the Integrity record. Keep FR-18.1, FR-18.3 and FR-18.5 partial until the three changes land together and a browser session against the running services verifies consent, refresh, focus loss and interview end.
-
-The opt-in M06 cross-service test uses the real M18 HTTP API and checks both a cleared flag and a recorded knowledge gap, with repeat submissions and no M13 evaluation. Set `M18_TEST_BACKEND` to the Integrity `Backend` directory to run `test_integrity_flow.py` from M06. M06 uses `M18_BASE_URL` when M18 is served away from `http://127.0.0.1:8118`.
-
-The local Platform Shell browser test used separate M06 and M18 APIs, disposable databases and a deterministic assessor. After consent, the student answered the depth-0 and depth-1 questions, gave up on depth 2, saw the supplemental follow-up three questions later and submitted it. M18 recorded one issued and one passed re-probe, cleared the flag and returned a clean band. The regular M06 transcript length was unchanged by the supplemental answer.
-
-Also corrected the FR-18.13 band floor: a live low-severity flag now yields at least minor anomalies even when its confidence is below 1.
+- `POST /v1/integrity/reprobes` (service only): M06 reports whether a re-probe was explained. Explained clears the flag
+  (`cleared_by_reprobe`), counts in `reprobes_passed`, and lifts a human review it alone justified. Not explained
+  changes nothing: no escalation, no penalty. Before this, nothing ever cleared a flag or raised `reprobes_passed`.
+- `backend_M18_Integrity/client.py`: `IntegrityClient`, what M06 and M07 import to send ladders, start-delays,
+  duplicates, pastes and re-probe outcomes. Best-effort: an unreachable M18 returns `None` and never breaks the host.
+  The hosts themselves are not changed here; they live in their own repos.
+- Retention (FR-18.20): `M18_RETENTION_DAYS` (default 180, spec 15.3 proposal, **still needs ethics sign-off**).
+  `POST /v1/integrity/retention/purge` (service only, for a scheduler) erases expired sessions with everything under
+  them. A session with an appeal pending is held until it is decided. Nothing calls the purge on a schedule yet.
+  Opening a session now says `kept_for_days`; the screens do not show it yet.
+- Recording bar now disappears when `end()` is called: it said Recording after collection had stopped.
+- Not done: EC-18.15 notifying the placement cell of a deletion; browser paste detection; a scheduler for the purge.
 
 ### 2026-12-08 — the screens
 
@@ -53,6 +44,7 @@ Also corrected the FR-18.13 band floor: a live low-severity flag now yields at l
 - Design: `docs/superpowers/specs/2026-12-08-integrity-screens-design.md`. The consent screen lists only what is
   watched, not the camera and audio in the spec's mock-up.
 - Not done: mounting in Platform_Shell; no module wraps its screen yet; no browser paste detection.
+- Found: `bands.py` calls a session with one low flag `clean`, while spec 6.9 says clean means nothing above info.
 
 ### 2026-12-07 — CI
 
@@ -106,10 +98,10 @@ Spec §4, verbatim. This is the authoritative list.
 
 | FR | | Priority |
 |---|---|---|
-| FR-18.1 | 🟡 Three modes: practice (no telemetry) / self-assessed / proctored | P0 |
+| FR-18.1 | ✅ Three modes: gated on the server and in the browser, tested at both ends | P0 |
 | FR-18.2 | ✅ Explicit consent screen before any proctored session | P0 |
 | FR-18.3 | 🟡 Persistent recording indicator during proctored sessions: built; no host module uses it yet | P0 |
-| FR-18.4 | ✅ Probe-depth collapse as the primary integrity signal, verified in Platform Shell on the integration branches | P0 |
+| FR-18.4 | 🟡 Probe-depth collapse as the primary integrity signal | P0 |
 | FR-18.5 | 🟡 Focus/blur events with durations: collected by the browser; no host module uses it yet | P0 |
 | FR-18.6 | 🟡 Paste classification: scaffold / internal / external | P0 |
 | FR-18.7 | 🟡 Response-latency anomaly vs the student's own baseline: built server side (`latency.py`, `POST /answers`, service only). Low severity at z > 2.5, only slower than their own usual, per difficulty, needs 3 prior sessions and 3 answers; nothing in practice; deleted with the session. M06 does not send start-delays yet; thresholds untuned | P1 |
@@ -120,12 +112,12 @@ Spec §4, verbatim. This is the authoritative list.
 | FR-18.12 | ⬜ Sustained reading-gaze detection (distinct from thinking-away) | P2 |
 | FR-18.13 | ✅ Graded integrity bands, never a boolean | P0 |
 | FR-18.14 | ✅ **No code path from any signal to a score** | P0 |
-| FR-18.15 | ✅ Automatic re-probe on a mid-session signal, verified in Platform Shell on the integration branches | P0 |
+| FR-18.15 | 🟡 Automatic re-probe on a mid-session signal: signals schedule it and M06 reports the outcome (`/reprobes`); M06 sends neither yet | P0 |
 | FR-18.16 | ✅ Full disclosure of every flag to the student with evidence | P0 |
 | FR-18.17 | ✅ Appeal flow with human review | P0 |
 | FR-18.18 | ⬜ Quality gating: noisy conditions suppress signals | P0 |
 | FR-18.19 | ✅ **No AI-text classifier used as a flag source** | P0 |
-| FR-18.20 | 🟡 Signals retained per the retention policy, deletable on request | P0 |
+| FR-18.20 | 🟡 Signals retained per the retention policy, deletable on request: 180-day purge and deletion built; the period awaits ethics sign-off and nothing schedules the purge | P0 |
 
 ---
 
