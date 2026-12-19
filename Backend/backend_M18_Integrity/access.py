@@ -10,7 +10,7 @@ import uuid
 
 from ai_core.guard import candidate_guard
 from ai_core.identity import Principal
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request
 from sqlmodel import Session
 
 from .db import get_session
@@ -42,9 +42,18 @@ def appeal_owner(db: Session, appeal_id: str) -> str | None:
 
 
 def enforce_access(request: Request, db: Session = Depends(get_session)) -> Principal | None:
-    return candidate_guard({"session_id": lambda s: session_owner(db, s),
-                            "signal_id": lambda s: signal_owner(db, s),
-                            "appeal_id": lambda a: appeal_owner(db, a)})(request)
+    principal = candidate_guard({"session_id": lambda s: session_owner(db, s),
+                                 "signal_id": lambda s: signal_owner(db, s),
+                                 "appeal_id": lambda a: appeal_owner(db, a)})(request)
+    session_id = request.path_params.get("session_id")
+    if session_id is not None:
+        try:
+            row = db.get(M18Session, uuid.UUID(str(session_id)))
+        except ValueError:
+            return principal
+        if row and row.mode == "self_assessed" and not (principal and principal.is_self(row.candidate_id)):
+            raise HTTPException(status_code=403, detail="Self-assessed sessions are private to the student.")
+    return principal
 
 
 __all__ = ["appeal_owner", "enforce_access", "session_owner", "signal_owner"]

@@ -5,14 +5,24 @@ import uuid
 from datetime import datetime, timedelta
 
 from ai_core.timeutil import utcnow
-from sqlmodel import Session, delete, select
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, delete, select, update
 
 from . import appeals as rules
-from . import attestation, config, latency, modes
+from . import attestation, config, latency, modes, probe, telemetry
 from .bands import band_for
 from .escalation import escalating
 from .models import IntegritySignal, SessionIntegrity
-from .tables import M18Appeal, M18Coverage, M18Event, M18Latency, M18Session, M18Signal
+from .tables import (
+    M18Appeal,
+    M18Coverage,
+    M18Event,
+    M18InterviewLink,
+    M18Latency,
+    M18ReprobeOutcome,
+    M18Session,
+    M18Signal,
+)
 
 
 class ConsentRequired(Exception):
@@ -94,6 +104,18 @@ def record_latency(db: Session, row: M18Session, *, turn_id: uuid.UUID, at_ms: i
     return add_signal(db, row, signal)
 
 
+def link_interview(db: Session, row: M18Session, interview_id: uuid.UUID) -> None:
+    db.add(M18InterviewLink(session_id=row.id, interview_id=interview_id))
+    db.commit()
+
+
+def matches_interview(db: Session, row: M18Session, candidate_id: str | None, interview_id: uuid.UUID | None) -> bool:
+    link = db.get(M18InterviewLink, row.id)
+    if link is None:
+        return candidate_id is None and interview_id is None
+    return candidate_id == row.candidate_id and interview_id == link.interview_id
+
+
 def declare_coverage(db: Session, row: M18Session, collectors: list[str]) -> None:
     """Record which collectors the client says it is running. Kept only where the mode keeps anything."""
     if not _may_keep(row):
@@ -109,10 +131,18 @@ def attest(db: Session, row: M18Session):
     """What we can and cannot say about this session (spec 6.10). Built fresh each time from what is stored."""
     covered = db.exec(select(M18Coverage).where(M18Coverage.session_id == row.id)).all()
     monitored = frozenset(c.collector for c in covered)
-    blurs = [e for e in db.exec(select(M18Event).where(M18Event.session_id == row.id, M18Event.kind == "blur")).all()]
-    known = tuple(int(e.duration_ms) for e in blurs if e.duration_ms is not None)
+    focus_events = db.exec(
+        select(M18Event).where(M18Event.session_id == row.id, M18Event.kind.in_(("blur", "focus")))
+    ).all()
+    # A request can be retried after it was stored. An absence has one start time in the session.
+    blur_starts = {event.at_ms for event in focus_events if event.kind == "blur"}
+    measured = dict(telemetry.blur_durations([
+        {"kind": event.kind, "at_ms": event.at_ms, "duration_ms": event.duration_ms}
+        for event in focus_events
+    ]))
     signals = tuple(_signal(r) for r in db.exec(select(M18Signal).where(M18Signal.session_id == row.id)).all())
-    facts = attestation.Facts(row.id, monitored, known, len(blurs) - len(known), row.reprobes_issued,
+    facts = attestation.Facts(row.id, monitored, tuple(measured.values()), len(blur_starts - measured.keys()),
+                              row.reprobes_issued,
                               row.reprobes_passed, signals)
     return attestation.build(facts, utcnow())
 
@@ -152,11 +182,52 @@ def view(db: Session, row: M18Session, *, disclose: bool) -> SessionIntegrity:
                             disclosed_to_student_at=row.disclosed_to_student_at)
 
 
-def sessions_of(db: Session, candidate_id: str) -> list[tuple[M18Session, SessionIntegrity]]:
+def sessions_of(db: Session, candidate_id: str, *, include_private: bool) -> list[tuple[M18Session, SessionIntegrity]]:
     """This student's stored sessions, newest first. Listing is not disclosure: nothing is stamped."""
-    rows = db.exec(select(M18Session).where(M18Session.candidate_id == candidate_id)
-                   .order_by(M18Session.created_at.desc())).all()  # type: ignore[attr-defined]
+    query = select(M18Session).where(M18Session.candidate_id == candidate_id)
+    if not include_private:
+        query = query.where(M18Session.mode == "proctored")
+    rows = db.exec(query.order_by(M18Session.created_at.desc())).all()  # type: ignore[attr-defined]
     return [(row, view(db, row, disclose=False)) for row in rows]
+
+
+class ReprobeConflict(Exception):
+    pass
+
+
+def record_interview_reprobe(db: Session, row: M18Session, signal_id: uuid.UUID, *, answered_well: bool) -> bool | None:
+    """Record the first outcome. A same-outcome retry returns the same result."""
+    signal = db.get(M18Signal, signal_id)
+    if not _may_keep(row) or signal is None or signal.session_id != row.id:
+        return None
+    previous = db.get(M18ReprobeOutcome, signal_id)
+    if previous is None:
+        if (signal.kind not in ("probe_collapse", "external_paste", "near_duplicate")
+                or signal.quality_gated or signal.resolution != "open"
+                or signal.action_taken not in ("re_probe_scheduled", "human_review")):
+            raise ReprobeConflict("This flag has no open follow-up.")
+        db.add(M18ReprobeOutcome(signal_id=signal_id, session_id=row.id, answered_well=answered_well))
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            previous = db.get(M18ReprobeOutcome, signal_id)
+            if previous is None:
+                raise
+        else:
+            resolved, knowledge_gap = probe.resolve_reprobe(_signal(signal), answered_well=answered_well)
+            signal.resolution = resolved.resolution
+            signal.severity = resolved.severity
+            if answered_well:
+                signal.action_taken = "noted"
+                db.exec(update(M18Session).where(M18Session.id == row.id)
+                        .values(reprobes_passed=M18Session.reprobes_passed + 1))
+            db.add(signal)
+            _escalate(db, row)
+            return knowledge_gap
+    if previous.answered_well != answered_well:
+        raise ReprobeConflict("A different outcome was already recorded for this follow-up.")
+    return not previous.answered_well
 
 
 def erase(db: Session, row: M18Session) -> None:
@@ -165,6 +236,8 @@ def erase(db: Session, row: M18Session) -> None:
     db.exec(delete(M18Event).where(M18Event.session_id == row.id))
     db.exec(delete(M18Latency).where(M18Latency.session_id == row.id))
     db.exec(delete(M18Coverage).where(M18Coverage.session_id == row.id))
+    db.exec(delete(M18InterviewLink).where(M18InterviewLink.session_id == row.id))
+    db.exec(delete(M18ReprobeOutcome).where(M18ReprobeOutcome.session_id == row.id))
     db.exec(delete(M18Signal).where(M18Signal.session_id == row.id))
     db.delete(row)
     db.commit()

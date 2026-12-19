@@ -11,7 +11,7 @@ def band_for(signals: list[IntegritySignal]) -> Band:
     the false-positive suite."""
     live = [s for s in signals if not s.quality_gated and s.resolution not in ("dismissed", "cleared_by_reprobe")]
     points = sum(_WEIGHT[s.severity] * s.confidence for s in live)
-    if points < 1:
+    if all(s.severity == "info" for s in live):
         return "clean"
     if points < 4:
         return "minor_anomalies"

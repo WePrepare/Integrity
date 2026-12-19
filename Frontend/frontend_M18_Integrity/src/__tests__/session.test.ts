@@ -50,4 +50,18 @@ describe("startLive", () => {
     clearLive(d.store, "e", "self_assessed");
     expect(loadLive(d.store, "e", "self_assessed")).toBeNull();
   });
+
+  it("keeps two interviews for the same student and mode separate", async () => {
+    const d = deps();
+    const options = { candidateId: "student", mode: "proctored", consent: true, ...d } as const;
+    const [first, second] = await Promise.all([
+      startLive({ ...options, scope: "first" }),
+      startLive({ ...options, scope: "second" }),
+    ]);
+    expect(first?.sessionId).not.toBe(second?.sessionId);
+    expect(loadLive(d.store, "student", "proctored", "first")).toEqual(first);
+    clearLive(d.store, "student", "proctored", "first");
+    expect(loadLive(d.store, "student", "proctored", "second")).toEqual(second);
+    expect(d.posted).toHaveLength(2);
+  });
 });

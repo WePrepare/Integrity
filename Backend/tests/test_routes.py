@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from backend_M18_Integrity import db
 from backend_M18_Integrity.app import app
-from backend_M18_Integrity.tables import M18Event, M18Session, M18Signal
+from backend_M18_Integrity.tables import M18Event, M18ReprobeOutcome, M18Session, M18Signal
 
 RIYA, ASHA = "riya-0001", "asha-0002"
 
@@ -113,14 +113,67 @@ def test_probe_ladders_need_the_service_secret(client):
     assert client.post("/v1/integrity/probe-ladders", json=ladder(sid), headers=student(RIYA)).status_code in (401, 403)
 
 
+def test_host_ladder_requires_correct_interview_and_post_consent_answers(client):
+    host = str(uuid.uuid4())
+    opened = client.post("/v1/integrity/sessions", headers=student(RIYA), json={
+        "candidate_id": RIYA, "mode": "proctored", "consent": True, "host_interview_id": host,
+    })
+    sid = opened.json()["session_id"]
+    body = {**ladder(sid), "candidate_id": RIYA, "host_interview_id": host}
+    url = "/v1/integrity/probe-ladders"
+    assert client.post(url, headers=SERVICE, json={**body, "host_interview_id": str(uuid.uuid4())}).status_code == 404
+    body["depth_0"]["recorded_at"] = "2000-01-01T00:00:00Z"
+    body["depth_2"]["recorded_at"] = "2000-01-01T00:01:00Z"
+    assert client.post(url, headers=SERVICE, json=body).status_code == 202
+    assert client.get(f"/v1/integrity/{sid}", headers=student(RIYA)).json()["signals"] == []
+
+
+@pytest.mark.parametrize("answered_well", [True, False])
+def test_service_records_a_followup_once_and_deletion_erases_it(client, answered_well):
+    sid = open_(client, "proctored", consent=True).json()["session_id"]
+    other = open_(client, "proctored", consent=True).json()["session_id"]
+    flag = client.post("/v1/integrity/probe-ladders", json=ladder(sid), headers=SERVICE).json()["signal"]
+    url = "/v1/integrity/reprobe-outcomes"
+    body = {"session_id": sid, "signal_id": flag["id"], "answered_well": answered_well}
+    assert client.post(url, json=body, headers=student(RIYA)).status_code in (401, 403)
+    assert client.post(url, json={**body, "session_id": other}, headers=SERVICE).status_code == 404
+    for _ in range(2):
+        result = client.post(url, json=body, headers=SERVICE)
+        assert result.status_code == 200
+        assert result.json() == {"cleared": answered_well, "knowledge_gap": not answered_well}
+    assert client.post(url, json={**body, "answered_well": not answered_well}, headers=SERVICE).status_code == 409
+
+    report = client.get(f"/v1/integrity/{sid}", headers=student(RIYA)).json()
+    assert report["reprobes_issued"] == 1
+    assert report["reprobes_passed"] == int(answered_well)
+    assert report["signals"][0]["resolution"] == ("cleared_by_reprobe" if answered_well else "open")
+    assert report["band"] == ("clean" if answered_well else "minor_anomalies")
+    assert client.delete(f"/v1/integrity/{sid}", headers=student(RIYA)).status_code == 204
+    with Session(db.engine) as data:
+        assert data.get(M18ReprobeOutcome, uuid.UUID(flag["id"])) is None
+
+
 @pytest.mark.gate
 def test_disclosure_is_stamped_when_the_student_first_reads_their_own_record(client):
-    sid = open_(client, "self_assessed").json()["session_id"]
+    sid = open_(client, "proctored", consent=True).json()["session_id"]
     admin = {"X-Role": "admin", "X-Candidate-Id": "admin-1"}
     assert client.get(f"/v1/integrity/{sid}", headers=admin).json()["disclosed_to_student_at"] is None
     first = client.get(f"/v1/integrity/{sid}", headers=student(RIYA)).json()["disclosed_to_student_at"]
     assert first is not None
     assert client.get(f"/v1/integrity/{sid}", headers=student(RIYA)).json()["disclosed_to_student_at"] == first
+
+
+@pytest.mark.gate
+def test_self_assessed_sessions_are_private_even_from_an_admin(client):
+    private = open_(client, "self_assessed").json()["session_id"]
+    shared = open_(client, "proctored", consent=True).json()["session_id"]
+    admin = {"X-Role": "admin", "X-Candidate-Id": "admin-1"}
+    assert client.get(f"/v1/integrity/{private}", headers=admin).status_code == 403
+    url = f"/v1/integrity/candidates/{RIYA}/sessions"
+    admin_ids = {row["session_id"] for row in client.get(url, headers=admin).json()}
+    student_ids = {row["session_id"] for row in client.get(url, headers=student(RIYA)).json()}
+    assert shared in admin_ids and private not in admin_ids
+    assert private in student_ids
 
 
 @pytest.mark.gate

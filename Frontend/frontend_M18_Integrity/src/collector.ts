@@ -30,6 +30,7 @@ export interface CollectorOptions {
 export function startCollector({ watched, now, startedAt, send, defer = (fn) => void setTimeout(fn, 0) }: CollectorOptions) {
   const { window, document } = watched;
   let since: number | null = null;
+  let stopped = false;
   let waiting: AwayEvent[] = [];
   let chain: Promise<void> = Promise.resolve();
 
@@ -57,6 +58,7 @@ export function startCollector({ watched, now, startedAt, send, defer = (fn) => 
   const look = () => {
     const at = now();
     defer(() => {
+      if (stopped) return;
       const away = document.hidden || !document.hasFocus();
       if (away) since ??= at;
       else if (since !== null) {
@@ -76,6 +78,7 @@ export function startCollector({ watched, now, startedAt, send, defer = (fn) => 
   return {
     /** Stop watching and send what is left. False when something could not be sent. */
     async stop(): Promise<boolean> {
+      stopped = true;
       listening.forEach(([target, name]) => target.removeEventListener(name, look));
       close(now());
       await flush();
