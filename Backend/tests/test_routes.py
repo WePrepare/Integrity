@@ -227,5 +227,6 @@ def test_no_candidate_route_serves_a_stranger(client):
 
 
 def test_every_route_is_under_the_integrity_noun_or_is_meta():
-    own = {p for p in app.openapi()["paths"] if p.startswith("/v1/")}
+    # `/v1/deps` is the one path every module serves (the System page asks each for it).
+    own = {p for p in app.openapi()["paths"] if p.startswith("/v1/") and p != "/v1/deps"}
     assert own and all(p.startswith("/v1/integrity/") for p in own)

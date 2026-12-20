@@ -22,7 +22,7 @@ export function ProctoringConsent({
   return (
     <div className="mx-auto w-full max-w-xl px-6 py-8">
       <Card title="This session is proctored">
-        <p className="text-ink-soft">Your placement cell has asked for this one to be monitored.</p>
+        <p className="text-ink-soft">This session will be monitored. Here is what that means.</p>
         <dl className="mt-4 space-y-3">
           {rows.map(([term, text]) => (
             <div key={term}>

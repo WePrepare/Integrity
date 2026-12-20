@@ -41,7 +41,7 @@ Framed as *preparation for a real proctored test*, which is genuinely useful inf
 ┌───────────────────────────────────────────────────────────────┐
 │  This session is proctored                                    │
 │                                                               │
-│  Your placement cell has asked for this one to be monitored.  │
+│  This session will be monitored. Here is what that means.     │
 │                                                               │
 │  What's recorded:  camera, screen focus, paste events,        │
 │                    typing patterns, audio                     │
