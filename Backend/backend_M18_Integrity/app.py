@@ -3,12 +3,14 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
+from ai_core.dependencies import DependencyStatus
 from ai_core.modules_meta import ModuleStatus, module_status
 from ai_core.signed_identity import install_from_env
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import config, db
+from .dependencies import deps
 from .modes import POLICIES
 from .router import router
 
@@ -33,6 +35,13 @@ app.include_router(router)
 @app.get("/health", tags=["meta"])
 def health() -> dict:
     return {"status": "ok", "module": MODULE_ID, "modes": sorted(POLICIES)}
+
+
+@app.get("/v1/deps", response_model=list[DependencyStatus], tags=["meta"])
+def dependencies(force: bool = False) -> list[DependencyStatus]:
+    """Each upstream, whether it is up, and what is skipped if not. The router's prefix is
+    `/v1/integrity`, so this sits here: the System page asks every module for `/v1/deps`."""
+    return deps().statuses(force=force)
 
 
 @app.get("/status", response_model=ModuleStatus, tags=["meta"])
