@@ -6,6 +6,7 @@
     GET    /v1/integrity/{session_id}              the student's own record, with every flag and its evidence
     GET    /v1/integrity/{session_id}/attestation  what can and cannot be said about a proctored session
     DELETE /v1/integrity/{session_id}              deletion request (FR-18.20)
+    DELETE /v1/integrity/candidate/{candidate_id}  the same for every session of one student (Settings)
     POST   /v1/integrity/signals/{signal_id}/appeal  contest one flag (its student; proctored sessions only)
     GET    /v1/integrity/{session_id}/appeals      the student's appeals: outcome and the reviewer's note
     GET    /v1/integrity/appeals/queue             pending appeals, oldest first (admin)
@@ -154,6 +155,14 @@ def get_attestation(session_id: uuid.UUID, session: SessionDep) -> dict:
 def delete_session(session_id: uuid.UUID, session: SessionDep) -> Response:
     store.erase(session, _mine(session, session_id))
     return Response(status_code=204)
+
+
+@router.delete("/candidate/{candidate_id}", tags=["rights"])
+def erase_candidate(candidate_id: str, session: SessionDep, principal: PrincipalDep) -> dict:
+    """Settings, "Delete everything" (the platform's erase convention): every session, flag and appeal goes."""
+    if principal is None or not (principal.is_self(candidate_id) or principal.role is Role.admin):
+        raise HTTPException(status_code=403, detail="You can only erase your own data.")
+    return {"erased": candidate_id, "removed": store.erase_candidate(session, candidate_id)}
 
 
 class AppealIn(BaseModel):
