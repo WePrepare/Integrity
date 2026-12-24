@@ -13,6 +13,6 @@
     "preview": "vite preview --port 5218"
   },
   "dependencies": {
-    "@ai/core": "github:WePrepare/Platform_Core#v0.43.1"
+    "@ai/core": "github:WePrepare/Platform_Core#v0.48.0"
   }
 }
