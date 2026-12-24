@@ -248,6 +248,14 @@ def erase(db: Session, row: M18Session) -> None:
     db.commit()
 
 
+def erase_candidate(db: Session, candidate_id: str) -> int:
+    """Every session of one student. Returns how many went; safe to ask again if it stopped part way."""
+    rows = db.exec(select(M18Session).where(M18Session.candidate_id == candidate_id)).all()
+    for row in rows:
+        erase(db, row)
+    return len(rows)
+
+
 def purge_expired(db: Session, *, now: datetime | None = None, days: int | None = None) -> dict:
     """Retention (FR-18.20): erase sessions older than the retention period, signals, events and all.
 
