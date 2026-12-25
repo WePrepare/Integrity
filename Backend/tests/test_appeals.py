@@ -155,6 +155,28 @@ def test_the_queue_shows_the_flag_its_evidence_and_the_statement_together_oldest
     assert mine["signal"]["resolution"] == "appealed" and mine["other_signals"] == 1
 
 
+def test_a_flag_that_says_a_person_will_read_it_is_on_a_persons_list(client):
+    sid = proctored(client)
+    assert {s["action_taken"] for s in record(client, sid)["signals"]} == {"human_review"}
+    for who in (STUDENT, OFFICER):
+        assert client.get("/v1/integrity/reviews/queue", headers=who).status_code == 403
+    mine = next(r for r in client.get("/v1/integrity/reviews/queue", headers=ADMIN).json() if r["session_id"] == sid)
+    assert {s["kind"] for s in mine["signals"]} == {"focus_loss", "external_paste"} and mine["signals"][0]["evidence"]
+    assert client.delete(f"/v1/integrity/{sid}", headers=STUDENT).status_code == 204
+    assert sid not in {r["session_id"] for r in client.get("/v1/integrity/reviews/queue", headers=ADMIN).json()}
+
+
+def test_a_self_check_never_says_a_person_will_read_it(client):
+    body = {"candidate_id": RIYA, "mode": "self_assessed"}
+    sid = client.post("/v1/integrity/sessions", json=body, headers=STUDENT).json()["session_id"]
+    client.post(f"/v1/integrity/{sid}/telemetry", headers=STUDENT,
+                json={"events": [{"kind": "blur", "at_ms": 3000, "duration_ms": 30000}]})
+    client.post("/v1/integrity/pastes", headers=SERVICE, json={"session_id": sid, "at_ms": 9000, "text": CODE})
+    signals = record(client, sid)["signals"]
+    assert len(signals) == 2 and "human_review" not in {s["action_taken"] for s in signals}
+    assert sid not in {r["session_id"] for r in client.get("/v1/integrity/reviews/queue", headers=ADMIN).json()}
+
+
 def test_a_decision_needs_a_reason_the_student_can_use(client):
     a = appeal(client, signal_id(client, proctored(client))).json()
     assert resolve(client, a["id"], note="no").status_code == 422

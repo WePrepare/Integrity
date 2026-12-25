@@ -25,6 +25,9 @@ from .tables import (
     M18Signal,
 )
 
+#: How many flagged sessions the reviewer's page lists at once.
+MAX_TO_READ = 100
+
 
 class ConsentRequired(Exception):
     """A proctored session cannot start, and nothing is kept, until the student has agreed (FR-18.2)."""
@@ -149,7 +152,10 @@ def attest(db: Session, row: M18Session):
 
 
 def _escalate(db: Session, row: M18Session) -> None:
-    """Ask for a human to read the evidence when two independent kinds reach medium (escalation.py). Never a verdict."""
+    """Ask for a human to read the evidence when two independent kinds reach medium (escalation.py). Never a verdict.
+    Proctored only: a self-check is the student's alone, so it must never say that a person will read it."""
+    if not modes.policy(row.mode).visible_to_institution:  # type: ignore[arg-type]
+        return
     rows = db.exec(select(M18Signal).where(M18Signal.session_id == row.id)).all()
     ids = {s.id for s in escalating([_signal(r) for r in rows])}
     for r in rows:
@@ -346,6 +352,13 @@ def resolve_appeal(db: Session, appeal_id: uuid.UUID, outcome: str, note: str, r
     _escalate(db, row)
     db.refresh(appeal)
     return appeal
+
+
+def flagged_for_a_person(db: Session) -> list[M18Session]:
+    """Proctored sessions with a flag marked for a person to read, newest first."""
+    ids = select(M18Signal.session_id).where(M18Signal.action_taken == "human_review")
+    return list(db.exec(select(M18Session).where(M18Session.mode == "proctored", M18Session.id.in_(ids))  # type: ignore[attr-defined]
+                        .order_by(M18Session.created_at.desc()).limit(MAX_TO_READ)).all())  # type: ignore[attr-defined]
 
 
 def pending_appeals(db: Session) -> list[M18Appeal]:
