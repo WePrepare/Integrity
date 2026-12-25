@@ -6,7 +6,7 @@ import { api } from "@ai/core";
 
 import type { AwayEvent } from "./collector";
 import type { OpenBody } from "./session";
-import type { Appeal, Attestation, QueueItem, SessionRecord, SessionSummary } from "./types";
+import type { Appeal, Attestation, QueueItem, SessionRecord, SessionSummary, ToRead } from "./types";
 
 const M18 = "/v1/integrity";
 
@@ -19,6 +19,7 @@ export const m18Keys = {
   appeals: (sid: string) => ["m18", "appeals", sid] as const,
   attestation: (sid: string) => ["m18", "attestation", sid] as const,
   queue: ["m18", "queue"] as const,
+  toRead: ["m18", "to-read"] as const,
 };
 
 export function useSessions(cid: string | null) {
@@ -69,6 +70,10 @@ export function useDeleteRecord() {
 
 export function useQueue() {
   return useQuery({ queryKey: m18Keys.queue, queryFn: () => api.get<QueueItem[]>(`${M18}/appeals/queue`), staleTime: 0, retry: false });
+}
+
+export function useToRead() {
+  return useQuery({ queryKey: m18Keys.toRead, queryFn: () => api.get<ToRead[]>(`${M18}/reviews/queue`), staleTime: 0, retry: false });
 }
 
 export function useResolve() {

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { AttestationView } from "../components/AttestationView";
 import { DeleteButtons } from "../components/DeleteButtons";
+import { FlagsToRead } from "../components/FlagsToRead";
 import { IntegritySession } from "../components/IntegritySession";
 import { ProctoringConsent } from "../components/ProctoringConsent";
 import { RecordingIndicator } from "../components/RecordingIndicator";
@@ -32,6 +33,21 @@ const consent = (paste: boolean) =>
   renderToStaticMarkup(<ProctoringConsent pasteWatched={paste} onAccept={nothing} onDecline={nothing} />);
 const card = (over: Partial<Parameters<typeof SignalCard>[0]> = {}) =>
   renderToStaticMarkup(<SignalCard signal={FLAG} mode="proctored" onAppeal={nothing} {...over} />);
+
+describe("the flags a person was asked to read", () => {
+  it("shows the reviewer when, and the evidence, and asks for no verdict", () => {
+    const html = renderToStaticMarkup(
+      <FlagsToRead
+        items={[{ session_id: "s1", created_at: APPEAL.submitted_at, band: "review_recommended", signals: [FLAG] }]}
+        failed={false}
+        onRetry={nothing}
+      />,
+    );
+    expect(html).toContain("not in front for 22 seconds");
+    expect(html).toContain("Nothing to decide here");
+    expect(html).not.toContain("<button");
+  });
+});
 
 describe("consent and the recording bar", () => {
   it("names only what is watched", () => {

@@ -10,6 +10,7 @@
     POST   /v1/integrity/signals/{signal_id}/appeal  contest one flag (its student; proctored sessions only)
     GET    /v1/integrity/{session_id}/appeals      the student's appeals: outcome and the reviewer's note
     GET    /v1/integrity/appeals/queue             pending appeals, oldest first (admin)
+    GET    /v1/integrity/reviews/queue             proctored sessions with a flag marked for a person to read (admin)
     POST   /v1/integrity/appeals/{appeal_id}/resolve  decide one, with a reason the student reads (admin)
     POST   /v1/integrity/probe-ladders             a closed probe ladder, from M06 (service secret only)
     POST   /v1/integrity/reprobe-outcomes          a completed follow-up (service secret only)
@@ -212,6 +213,18 @@ def appeal_queue(session: SessionDep, _: Annotated[Principal, Depends(require_ro
                     "overdue": rules.overdue(a.submitted_at, now),
                     "signal": sig.model_dump(mode="json") if sig else None, "session_band": view.band,
                     "other_signals": len(view.signals) - 1})
+    return out
+
+
+@router.get("/reviews/queue")
+def review_queue(session: SessionDep, _: Annotated[Principal, Depends(require_role(Role.admin))]) -> list[dict]:
+    """The sessions whose flags say "A person will read this", with the evidence that asked for it. There is nothing to
+    decide here: a flag changes only when the student contests it. Until 2026-12-25 nobody could see this list."""
+    out = []
+    for row in store.flagged_for_a_person(session):
+        view = store.view(session, row, disclose=False)
+        out.append({"session_id": str(row.id), "created_at": rules.aware(row.created_at).isoformat(), "band": view.band,
+                    "signals": [s.model_dump(mode="json") for s in view.signals if s.action_taken == "human_review"]})
     return out
 
 

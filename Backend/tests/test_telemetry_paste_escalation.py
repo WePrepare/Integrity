@@ -153,7 +153,7 @@ def test_paste_route_needs_the_service_secret_and_ignores_practice(client):
 
 @pytest.mark.gate
 def test_a_long_blur_plus_an_external_paste_asks_for_a_person_and_the_student_sees_why(client):
-    s = sid(client)
+    s = sid(client, "proctored", consent=True)
     client.post(f"/v1/integrity/{s}/telemetry", headers=STUDENT,
                 json={"events": [{"kind": "blur", "at_ms": 3000, "duration_ms": 30000}]})
     assert client.get(f"/v1/integrity/{s}", headers=STUDENT).json()["signals"][0]["action_taken"] == "noted"

@@ -57,6 +57,14 @@ export interface Appeal {
   resolved_at: string | null;
 }
 
+/** A proctored session with flags marked "A person will read this". */
+export interface ToRead {
+  session_id: string;
+  created_at: string;
+  band: Band;
+  signals: Signal[];
+}
+
 export interface QueueItem {
   id: string;
   statement: string;
